@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">MotionStudio</string>
+    <string name="welcome_back">Welcome back!</string>
+    <string name="my_projects">My Projects</string>
+    <string name="filter_all">All Projects</string>
+    <string name="filter_drafts">Drafts</string>
+    <string name="filter_templates">Templates</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_projects">Projects</string>
+    <string name="nav_elements">Elements</string>
+    <string name="nav_templates">Templates</string>
+    <string name="action_search">Search</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_new_project">New project</string>
+    <string name="demo_scene">Demo scene</string>
+    <string name="action_back">Back</string>
+    <string name="action_play">Play</string>
+    <string name="action_pause">Pause</string>
+    <string name="preview_error">Preview failed: %1$s</string>
+    <string name="project_format">%1$dp • %2$dfps</string>
+    <string name="engine_version">Rust engine %1$s</string>
+</resources>
