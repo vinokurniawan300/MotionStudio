@@ -68,8 +68,8 @@ impl PreviewRenderer {
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub(crate) fn from_surface(
         instance: &wgpu::Instance,
-        surface: wgpu::Surface<'static>,
         window: WindowGuard,
+        surface: wgpu::Surface<'static>,
         [width, height]: [u32; 2],
     ) -> Result<Arc<Self>, RenderError> {
         let options = wgpu::RequestAdapterOptions {

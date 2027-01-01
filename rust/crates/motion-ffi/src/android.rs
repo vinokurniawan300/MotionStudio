@@ -58,5 +58,5 @@ pub(crate) fn open(handle: u64, size: [u32; 2]) -> Result<Arc<PreviewRenderer>, 
     // locals drop in reverse order and `PreviewRenderer` keeps the same order.
     let surface = unsafe { instance.create_surface_unsafe(target) }
         .map_err(|e| RenderError::Surface(e.to_string()))?;
-    PreviewRenderer::from_surface(&instance, surface, window, size)
+    PreviewRenderer::from_surface(&instance, window, surface, size)
 }

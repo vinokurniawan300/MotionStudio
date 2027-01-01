@@ -230,6 +230,7 @@ fn demo_renders_to_a_surface_like_target() {
         format,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     renderer.render(
         &plan,
