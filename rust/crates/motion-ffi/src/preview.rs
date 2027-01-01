@@ -84,7 +84,7 @@ impl PreviewRenderer {
         let format = formats
             .iter()
             .copied()
-            .find(|f| !f.is_srgb())
+            .find(|f| f.remove_srgb_suffix() == *f)
             .or_else(|| formats.first().copied())
             .ok_or_else(|| RenderError::Surface("no supported format".into()))?;
         let mut config = surface
