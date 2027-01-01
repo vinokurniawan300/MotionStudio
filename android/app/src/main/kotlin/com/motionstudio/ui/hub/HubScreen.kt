@@ -65,7 +65,7 @@ private val Filters = listOf(R.string.filter_all, R.string.filter_drafts, R.stri
 /** Stage 1 shell: navigation and filters hold selection only; actions come later. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HubScreen(project: ProjectCardState) {
+fun HubScreen(project: ProjectCardState, onOpenProject: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(HubTab.Projects) }
     var filter by rememberSaveable { mutableIntStateOf(R.string.filter_all) }
 
@@ -129,7 +129,7 @@ fun HubScreen(project: ProjectCardState) {
                     )
                 }
             }
-            ProjectCard(project, Modifier.fillMaxWidth(fraction = 0.5f))
+            ProjectCard(project, onOpenProject, Modifier.fillMaxWidth(fraction = 0.5f))
             Text(
                 stringResource(R.string.engine_version, project.engineVersion),
                 style = MaterialTheme.typography.labelSmall,
@@ -140,8 +140,12 @@ fun HubScreen(project: ProjectCardState) {
 }
 
 @Composable
-private fun ProjectCard(project: ProjectCardState, modifier: Modifier = Modifier) {
-    OutlinedCard(modifier) {
+private fun ProjectCard(
+    project: ProjectCardState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedCard(onClick = onClick, modifier = modifier) {
         ProjectCanvas(
             backgroundArgb = project.backgroundArgb,
             modifier = Modifier
@@ -149,7 +153,7 @@ private fun ProjectCard(project: ProjectCardState, modifier: Modifier = Modifier
                 .aspectRatio(project.width.toFloat() / project.height),
         )
         Column(Modifier.padding(12.dp)) {
-            Text(stringResource(R.string.untitled_project), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.demo_scene), style = MaterialTheme.typography.titleSmall)
             Text(
                 stringResource(R.string.project_format, minOf(project.width, project.height), project.fps),
                 style = MaterialTheme.typography.bodySmall,

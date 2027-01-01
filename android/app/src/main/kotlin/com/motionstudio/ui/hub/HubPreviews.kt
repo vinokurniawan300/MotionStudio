@@ -16,7 +16,7 @@ private val Sample = ProjectCardState(
 
 @Composable
 private fun Hub(darkTheme: Boolean, dynamicColor: Boolean) {
-    MotionStudioTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) { HubScreen(Sample) }
+    MotionStudioTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) { HubScreen(Sample, onOpenProject = {}) }
 }
 
 @Preview(name = "Light static")

@@ -1,6 +1,13 @@
 //! Thin UniFFI layer: immutable snapshots only, no logic of its own.
 
+#[cfg(target_os = "android")]
+mod android;
+mod preview;
+
 use motion_core::{Background, ProjectError, ProjectSettings};
+use motion_render::gpu::RenderError;
+
+pub use preview::PreviewRenderer;
 
 uniffi::setup_scaffolding!();
 
@@ -19,6 +26,8 @@ pub struct ProjectSnapshot {
 pub enum MotionError {
     #[error(transparent)]
     Project(#[from] ProjectError),
+    #[error(transparent)]
+    Render(#[from] RenderError),
 }
 
 impl From<ProjectSettings> for ProjectSnapshot {
@@ -46,6 +55,12 @@ pub fn default_project() -> Result<ProjectSnapshot, MotionError> {
     let settings = ProjectSettings::default();
     settings.validate()?;
     Ok(settings.into())
+}
+
+/// The built-in scene shown until projects can be created.
+#[uniffi::export]
+pub fn demo_project() -> ProjectSnapshot {
+    motion_render::demo::project().settings.into()
 }
 
 #[cfg(test)]

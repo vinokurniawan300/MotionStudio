@@ -42,3 +42,12 @@ mengunggah APK debug.
 - Oscillate dan Swing dihitung di core; efek lain diteruskan ke renderer.
 - Semua edit lewat `History::apply`; command yang gagal tidak mengubah proyek.
 - Berkas proyek: `{"format_version": 1, "project": {...}}`.
+
+## Tahap 3: motion-render
+- `plan` (CPU) mengubah scene menjadi segitiga; `gpu` (wgpu, feature default) menggambarnya.
+- Shape, transform dengan anchor point, opacity, group, mask, dan 10 blend mode.
+  `Mask`/`Exclude` memotong semua yang ada di bawahnya, termasuk background.
+- Efek: Oscillate dan Swing (di core), Gaussian Blur, Exposure/Gamma, Tiles, Glow (GPU).
+  Efek lain, serta layer teks/gambar/video, belum digambar.
+- Pencampuran warna di ruang sRGB. Warna kanvas hanya berasal dari proyek.
+- Tes GPU (`tests/gpu.rs`) dijalankan CI dengan Vulkan software.
