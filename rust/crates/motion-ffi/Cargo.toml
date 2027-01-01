@@ -1,0 +1,26 @@
+[package]
+name = "motion-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+name = "motion_ffi"
+
+[features]
+cli = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[dependencies]
+motion-core.workspace = true
+uniffi.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

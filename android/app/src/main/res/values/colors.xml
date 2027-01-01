@@ -1,0 +1,4 @@
+<resources>
+    <!-- Launcher icon only; app UI colors come from the Compose theme. -->
+    <color name="ic_launcher_background">#18161B</color>
+</resources>

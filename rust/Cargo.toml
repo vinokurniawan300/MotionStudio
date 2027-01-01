@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/motion-core",
+    "crates/motion-render",
+    "crates/motion-export",
+    "crates/motion-ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[workspace.dependencies]
+motion-core = { path = "crates/motion-core" }
+uniffi = "0.32"
+thiserror = "2"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
