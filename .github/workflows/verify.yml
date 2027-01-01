@@ -26,12 +26,11 @@ jobs:
         with:
           packages: platform-tools
       - run: sdkmanager "platforms;android-37.1" "ndk;28.2.13676358"
-      - run: sdkmanager "platforms;android-37.1" "ndk;28.2.13676358"
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - run: cargo install cargo-ndk --version "^4" --locked
-      - run: ./scripts/check-theme-isolation.sh
-      - run: ./gradlew assembleDebug lintDebug
+      - run: bash ./scripts/check-theme-isolation.sh
+      - run: sh ./gradlew assembleDebug lintDebug
         working-directory: android
       - name: Check 16 KB page alignment
         run: |
@@ -43,7 +42,7 @@ jobs:
           name: motionstudio-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
       - name: Release build (3 ABIs)
-        run: ./gradlew assembleRelease
+        run: sh ./gradlew assembleRelease
         working-directory: android
       - uses: actions/upload-artifact@v4
         if: always()
