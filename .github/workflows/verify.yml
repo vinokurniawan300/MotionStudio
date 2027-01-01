@@ -17,6 +17,8 @@ jobs:
       - run: cargo test
         env:
           MOTION_REQUIRE_GPU: "1"
+          # One test at a time, so a driver crash names the test that caused it.
+          RUST_TEST_THREADS: "1"
 
   android:
     runs-on: ubuntu-latest

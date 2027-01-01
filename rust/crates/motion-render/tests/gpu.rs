@@ -2,6 +2,9 @@
 //! when no GPU exists, unless MOTION_REQUIRE_GPU is set (as in CI).
 #![cfg(feature = "gpu")]
 
+use std::ops::{Deref, DerefMut};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use motion_core::{BlendMode, evaluate_scene};
 use motion_render::blend::composite;
 use motion_render::effects::{DrawEffect, exposure_gamma};
@@ -28,9 +31,37 @@ const LEFT: [[f32; 2]; 6] = [
 const BACKDROP: [f32; 4] = [0.2, 0.6, 0.8, 1.0];
 const SOURCE: [f32; 4] = [0.6, 0.3, 0.1, 0.75];
 
-fn renderer() -> Option<Renderer> {
+/// Tests run one at a time: the software Vulkan driver used in CI can crash
+/// when several devices are created or destroyed concurrently.
+static GPU: Mutex<()> = Mutex::new(());
+
+struct Gpu {
+    // Field order matters: the device is dropped before the lock is released.
+    renderer: Renderer,
+    _lock: MutexGuard<'static, ()>,
+}
+
+impl Deref for Gpu {
+    type Target = Renderer;
+
+    fn deref(&self) -> &Renderer {
+        &self.renderer
+    }
+}
+
+impl DerefMut for Gpu {
+    fn deref_mut(&mut self) -> &mut Renderer {
+        &mut self.renderer
+    }
+}
+
+fn renderer() -> Option<Gpu> {
+    let lock = GPU.lock().unwrap_or_else(PoisonError::into_inner);
     match Renderer::headless() {
-        Ok(renderer) => Some(renderer),
+        Ok(renderer) => Some(Gpu {
+            renderer,
+            _lock: lock,
+        }),
         Err(error) => {
             assert!(std::env::var_os("MOTION_REQUIRE_GPU").is_none(), "{error}");
             None
