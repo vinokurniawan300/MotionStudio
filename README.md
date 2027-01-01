@@ -3,7 +3,7 @@
 Editor motion graphics Android (`com.motionstudio`): inti Rust + UI Jetpack Compose.
 
 ## Struktur
-- `rust/crates/motion-core` - model proyek (tanpa dependensi)
+- `rust/crates/motion-core` - layer, keyframe, easing, evaluasi scene, undo/redo, JSON (feature `serde`)
 - `rust/crates/motion-render` - renderer (wgpu menyusul di Tahap 3)
 - `rust/crates/motion-export` - jadwal frame (encoder menyusul)
 - `rust/crates/motion-ffi` - lapisan UniFFI 0.32
@@ -33,3 +33,12 @@ mengunggah APK debug.
 | effects.jpg | Panel efek |
 | graph-editor.jpg | Graph editor |
 | export.jpg | Export sheet |
+
+## Tahap 2: motion-core
+- Koordinat: piksel kanvas, asal di kiri atas; sudut searah jarum jam; waktu dalam ms.
+- `evaluate_scene(project, time_ms)` murni; dipakai bersama preview dan export.
+- Parenting mewariskan transform (bukan opacity); group disusun tersendiri (precomp).
+- Mask memotong layer yang menjadi induknya.
+- Oscillate dan Swing dihitung di core; efek lain diteruskan ke renderer.
+- Semua edit lewat `History::apply`; command yang gagal tidak mengubah proyek.
+- Berkas proyek: `{"format_version": 1, "project": {...}}`.

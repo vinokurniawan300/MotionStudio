@@ -17,6 +17,8 @@ publish = false
 motion-core = { path = "crates/motion-core" }
 uniffi = "0.32"
 thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

@@ -1,5 +1,6 @@
 /// A straight-alpha sRGB color owned by the project, never by the UI theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Rgba {
     pub r: u8,
     pub g: u8,
