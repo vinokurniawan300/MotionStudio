@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -115,7 +116,13 @@ fun EditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
         }
     }
 
+    val detail = remember(session, editor.selected, editor.timeMs, editor.revision) {
+        editor.selected?.let { session.detail(it, editor.timeMs.toULong()) }
+    }
+    val inspected = detail.takeIf { editor.inspecting }
+
     BackHandler(enabled = addMenuOpen) { addMenuOpen = false }
+    BackHandler(enabled = inspected != null) { editor.inspecting = false }
 
     Scaffold(
         topBar = {
@@ -146,7 +153,7 @@ fun EditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
             )
         },
         bottomBar = {
-            editor.selected?.let { id ->
+            editor.selected?.takeIf { inspected == null }?.let { id ->
                 Box(
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp),
                     contentAlignment = Alignment.Center,
@@ -163,15 +170,25 @@ fun EditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
                     modifier = Modifier.weight(1.4f).fillMaxWidth().padding(8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    PreviewSurface(
-                        session = session,
-                        timeMs = editor.timeMs,
-                        revision = editor.revision,
-                        onError = { previewError = it },
-                        modifier = Modifier.aspectRatio(
+                    Box(
+                        Modifier.aspectRatio(
                             settings.width.toInt().toFloat() / settings.height.toInt(),
                         ),
-                    )
+                    ) {
+                        PreviewSurface(
+                            session = session,
+                            timeMs = editor.timeMs,
+                            revision = editor.revision,
+                            onError = { previewError = it },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        CanvasOverlay(
+                            editor = editor,
+                            session = session,
+                            projectWidth = settings.width.toInt(),
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                 }
                 previewError?.let {
                     Text(
@@ -181,22 +198,44 @@ fun EditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
                     )
                 }
                 Transport(editor, fps, durationMs)
-                Timeline(
-                    editor = editor,
-                    layers = state.layers,
-                    durationMs = durationMs,
-                    modifier = Modifier.weight(1f),
+                if (inspected == null) {
+                    Timeline(
+                        editor = editor,
+                        layers = state.layers,
+                        durationMs = durationMs,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    // The timeline is hidden, so keep a way to move in time.
+                    Slider(
+                        value = editor.timeMs.toFloat(),
+                        onValueChange = {
+                            editor.playing = false
+                            editor.timeMs = it.toLong()
+                        },
+                        valueRange = 0f..(durationMs - 1).toFloat(),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    Inspector(
+                        editor = editor,
+                        detail = inspected,
+                        projectWidth = settings.width.toInt(),
+                        projectHeight = settings.height.toInt(),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            if (inspected == null) {
+                AddLayerMenu(
+                    expanded = addMenuOpen,
+                    onExpandedChange = { addMenuOpen = it },
+                    onAdd = { shape ->
+                        addMenuOpen = false
+                        editor.edit { it.addShape(shape, editor.timeMs.toULong()) }
+                    },
+                    modifier = Modifier.align(Alignment.BottomEnd),
                 )
             }
-            AddLayerMenu(
-                expanded = addMenuOpen,
-                onExpandedChange = { addMenuOpen = it },
-                onAdd = { shape ->
-                    addMenuOpen = false
-                    editor.edit { it.addShape(shape, editor.timeMs.toULong()) }
-                },
-                modifier = Modifier.align(Alignment.BottomEnd),
-            )
         }
     }
 }

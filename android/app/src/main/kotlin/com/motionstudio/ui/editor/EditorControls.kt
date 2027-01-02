@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -123,6 +124,9 @@ internal fun AddLayerMenu(
 @Composable
 internal fun LayerToolbar(editor: EditorViewModel, id: ULong) {
     HorizontalFloatingToolbar(expanded = true) {
+        IconButton(onClick = { editor.inspecting = true }) {
+            Icon(Icons.Rounded.Tune, stringResource(R.string.action_inspect))
+        }
         IconButton(onClick = { editor.edit { it.splitLayer(id, editor.timeMs.toULong()) } }) {
             Icon(Icons.Rounded.ContentCut, stringResource(R.string.action_split))
         }
@@ -131,9 +135,6 @@ internal fun LayerToolbar(editor: EditorViewModel, id: ULong) {
         }
         IconButton(onClick = { editor.edit { it.trimLayerEnd(id, editor.timeMs.toULong()); null } }) {
             Icon(Icons.Rounded.SkipNext, stringResource(R.string.action_trim_end))
-        }
-        IconButton(onClick = { editor.edit { it.duplicateLayer(id) } }) {
-            Icon(Icons.Rounded.ContentCopy, stringResource(R.string.action_duplicate))
         }
         IconButton(onClick = { editor.edit { it.removeLayer(id); null } }) {
             Icon(Icons.Rounded.Delete, stringResource(R.string.action_delete))
@@ -144,6 +145,14 @@ internal fun LayerToolbar(editor: EditorViewModel, id: ULong) {
                 Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_more))
             }
             DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_duplicate)) },
+                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                    onClick = {
+                        more = false
+                        editor.edit { it.duplicateLayer(id) }
+                    },
+                )
                 listOf(true to R.string.action_move_up, false to R.string.action_move_down)
                     .forEach { (up, label) ->
                         DropdownMenuItem(

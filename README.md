@@ -68,3 +68,10 @@ mengunggah APK debug.
   ketuk untuk memilih klip, geser ujung klip terpilih untuk trim dan tengahnya untuk
   pindah. Kunci layer, urutan layer, dan penanda keyframe.
 - Riwayat undo tidak disimpan.
+
+## Tahap 6: manipulasi preview dan inspector
+- Di preview: ketuk untuk memilih, geser untuk memindah, dua jari untuk skala dan putar.
+- Inspector: posisi, skala, rotasi, opacity, skew, anchor (dengan keyframe), blend,
+  warna, dan efek (Gaussian Blur, Exposure Gamma, Tiles, Glow, Oscillate, Swing).
+- Satu gesture atau satu tarikan slider adalah satu langkah undo.
+- Belum ada: graph editor (keyframe baru memakai ease in/out) dan zoom tampilan preview.

@@ -23,6 +23,8 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,11 +59,12 @@ import kotlin.math.max
 
 private val HeaderWidth = 96.dp
 private val RowHeight = 48.dp
-private val RulerHeight = 24.dp
+private val RulerHeight = 48.dp
 private val HandleReach = 24.dp
 private val SnapReach = 8.dp
 private const val MIN_DP_PER_SECOND = 20f
 private const val MAX_DP_PER_SECOND = 400f
+private const val ZOOM_STEP = 1.5f
 
 private enum class DragMode { Scrub, Move, TrimStart, TrimEnd }
 
@@ -83,6 +86,11 @@ private suspend fun PointerInputScope.scrub(editor: EditorViewModel, durationMs:
     }
 }
 
+private fun zoom(editor: EditorViewModel, factor: Float) {
+    editor.dpPerSecond = (editor.dpPerSecond * factor)
+        .coerceIn(MIN_DP_PER_SECOND, MAX_DP_PER_SECOND)
+}
+
 /** Two fingers zoom; seen before the rows so they do not drag meanwhile. */
 private suspend fun PointerInputScope.pinchZoom(editor: EditorViewModel) {
     awaitEachGesture {
@@ -90,8 +98,7 @@ private suspend fun PointerInputScope.pinchZoom(editor: EditorViewModel) {
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             if (event.changes.count { it.pressed } > 1) {
-                editor.dpPerSecond = (editor.dpPerSecond * event.calculateZoom())
-                    .coerceIn(MIN_DP_PER_SECOND, MAX_DP_PER_SECOND)
+                zoom(editor, event.calculateZoom())
                 event.changes.forEach { it.consume() }
             }
         } while (event.changes.any { it.pressed })
@@ -107,10 +114,22 @@ internal fun Timeline(
     modifier: Modifier = Modifier,
 ) {
     val playhead = MaterialTheme.colorScheme.tertiary
-    Box(modifier.fillMaxWidth().pointerInput(editor) { pinchZoom(editor) }) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .pointerInput(editor) { pinchZoom(editor) }
+            .pointerInput(editor, durationMs) { scrub(editor, durationMs) },
+    ) {
         Column {
             Row {
-                Spacer(Modifier.width(HeaderWidth))
+                Row(Modifier.width(HeaderWidth)) {
+                    IconButton(onClick = { zoom(editor, 1 / ZOOM_STEP) }) {
+                        Icon(Icons.Rounded.ZoomOut, stringResource(R.string.action_zoom_out))
+                    }
+                    IconButton(onClick = { zoom(editor, ZOOM_STEP) }) {
+                        Icon(Icons.Rounded.ZoomIn, stringResource(R.string.action_zoom_in))
+                    }
+                }
                 Ruler(editor, durationMs, Modifier.weight(1f))
             }
             LazyColumn(
@@ -251,7 +270,8 @@ private fun Track(
                             editor.selected != current.id || current.locked -> DragMode.Scrub
                             toLeft <= reach && toLeft <= toRight -> DragMode.TrimStart
                             toRight <= reach -> DragMode.TrimEnd
-                            at.x in left..right -> DragMode.Move
+                            // A clip as long as the project has nowhere to go, so it scrubs.
+                            at.x in left..right && clipEnd - clipStart < durationMs -> DragMode.Move
                             else -> DragMode.Scrub
                         }
                         dragged = 0f

@@ -207,6 +207,14 @@ fn local_matrix(layer: &Layer, time_ms: u64) -> Affine {
     matrix
 }
 
+/// Maps the space a layer is positioned in to composition space.
+pub(crate) fn parent_matrix(siblings: &[Layer], layer: &Layer, time_ms: u64) -> Affine {
+    layer
+        .parent
+        .and_then(|id| siblings.iter().find(|l| l.id == id))
+        .map_or(Affine::IDENTITY, |p| world_matrix(siblings, p, time_ms))
+}
+
 /// Walks up the parent chain. Parents count even when hidden or out of range.
 /// The step limit keeps an unvalidated cycle from looping forever.
 fn world_matrix(siblings: &[Layer], layer: &Layer, time_ms: u64) -> Affine {

@@ -9,7 +9,10 @@ use motion_core::{Background, EditError, JsonError, ProjectError, ProjectSetting
 use motion_render::gpu::RenderError;
 
 pub use preview::PreviewRenderer;
-pub use session::{EditorSession, EditorState, LayerRow, ShapeChoice};
+pub use session::{
+    Blend, EditorSession, EditorState, EffectChoice, EffectRow, Field, FieldRow, LayerDetail,
+    LayerRow, ParamRow, ShapeChoice,
+};
 
 uniffi::setup_scaffolding!();
 

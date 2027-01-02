@@ -48,6 +48,23 @@ impl Affine {
         )
     }
 
+    /// `None` when the matrix flattens space, so it cannot be undone.
+    pub fn inverse(&self) -> Option<Self> {
+        let det = self.a * self.d - self.b * self.c;
+        if !det.is_finite() || det.abs() < 1e-12 {
+            return None;
+        }
+        let (a, b, c, d) = (self.d / det, -self.b / det, -self.c / det, self.a / det);
+        Some(Self::new(
+            a,
+            b,
+            c,
+            d,
+            -(a * self.tx + c * self.ty),
+            -(b * self.tx + d * self.ty),
+        ))
+    }
+
     pub fn apply(&self, [x, y]: Vec2) -> Vec2 {
         [
             self.a * x + self.c * y + self.tx,

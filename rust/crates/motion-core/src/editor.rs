@@ -1,6 +1,10 @@
 //! Layer editing on the root composition. Every operation is one undo step.
 
+mod properties;
+
 use std::fmt;
+
+pub use properties::{TransformField, field_keys, field_value, param_range};
 
 use crate::{
     Command, CommandError, History, Layer, LayerId, LayerKind, Project, Property, Rgba, ShapeKind,
@@ -66,6 +70,8 @@ pub enum EditError {
     /// Group children are timed from the group start, which this would move.
     GroupTiming,
     Locked,
+    /// The layer has no such property.
+    Unsupported,
 }
 
 impl fmt::Display for EditError {
@@ -75,6 +81,7 @@ impl fmt::Display for EditError {
             Self::OutsideLayer => write!(f, "move the playhead inside the layer first"),
             Self::GroupTiming => write!(f, "groups cannot be split or trimmed at the start yet"),
             Self::Locked => write!(f, "the layer is locked"),
+            Self::Unsupported => write!(f, "this layer has no such property"),
         }
     }
 }
@@ -92,6 +99,10 @@ impl From<CommandError> for EditError {
 pub struct Editor {
     project: Project,
     history: History,
+    /// The edited layer as it was when a gesture started.
+    gesture: Option<Layer>,
+    /// Takes the intermediate steps of a gesture.
+    scratch: History,
 }
 
 impl Editor {
@@ -99,6 +110,8 @@ impl Editor {
         Self {
             project,
             history: History::default(),
+            gesture: None,
+            scratch: History::default(),
         }
     }
 
@@ -115,10 +128,12 @@ impl Editor {
     }
 
     pub fn undo(&mut self) -> Result<bool, EditError> {
+        self.end_gesture()?;
         Ok(self.history.undo(&mut self.project)?)
     }
 
     pub fn redo(&mut self) -> Result<bool, EditError> {
+        self.end_gesture()?;
         Ok(self.history.redo(&mut self.project)?)
     }
 
@@ -280,6 +295,7 @@ impl Editor {
     }
 
     fn apply(&mut self, command: Command) -> Result<(), EditError> {
+        self.end_gesture()?;
         Ok(self.history.apply(&mut self.project, command)?)
     }
 

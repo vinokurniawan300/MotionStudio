@@ -51,6 +51,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     var playing by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
 
+    /** Whether the inspector replaces the timeline. */
+    var inspecting by mutableStateOf(false)
+    private var gesturing: ULong? = null
+
     /** Timeline zoom. */
     var dpPerSecond by mutableFloatStateOf(80f)
 
@@ -137,6 +141,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         projectId = id
         state = next.state()
         selected = null
+        inspecting = false
+        gesturing = null
         timeMs = 0L
         playing = false
         message = null
@@ -152,9 +158,33 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
+    /**
+     * One step of a continuous edit such as a drag. The preview follows it, and
+     * [endGesture] makes the whole run a single undo step.
+     */
+    fun live(id: ULong, action: (EditorSession) -> Unit) {
+        val current = session ?: return
+        runCatching {
+            if (gesturing != id) {
+                current.beginGesture(id)
+                gesturing = id
+            }
+            action(current)
+        }.onFailure { message = it.message }
+        playing = false
+        revision++
+    }
+
+    fun endGesture() {
+        if (gesturing == null) return
+        edit { it.endGesture(); null }
+    }
+
     /** Runs an edit; [action] returns the layer to select, or `null` to keep the selection. */
     fun edit(action: (EditorSession) -> ULong?) {
         val current = session ?: return
+        // Any other edit closes a running gesture in the engine.
+        gesturing = null
         runCatching { action(current) }.fold(
             onSuccess = { id -> if (id != null) selected = id },
             onFailure = { message = it.message },
