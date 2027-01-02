@@ -1,9 +1,11 @@
 //! Layer editing on the root composition. Every operation is one undo step.
 
+mod curves;
 mod properties;
 
 use std::fmt;
 
+pub use curves::{Segment, field_segment};
 pub use properties::{TransformField, field_keys, field_value, param_range};
 
 use crate::{

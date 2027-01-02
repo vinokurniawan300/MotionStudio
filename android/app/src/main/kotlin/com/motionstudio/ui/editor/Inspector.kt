@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.motionstudio.R
 import com.motionstudio.canvas.ProjectCanvas
 import com.motionstudio.core.Blend
+import com.motionstudio.core.EditorSession
 import com.motionstudio.core.EffectChoice
 import com.motionstudio.core.Field
 import com.motionstudio.core.LayerDetail
@@ -71,14 +72,27 @@ private fun decimal(value: Double): String = String.format(Locale.ROOT, "%.2f", 
 
 private fun percent(value: Double): String = "${(value * 100).roundToInt()}%"
 
+@StringRes
+private fun fieldTitle(field: Field): Int = when (field) {
+    Field.POSITION -> R.string.field_position
+    Field.ANCHOR -> R.string.field_anchor
+    Field.SCALE -> R.string.field_scale
+    Field.ROTATION -> R.string.field_rotation
+    Field.SKEW -> R.string.field_skew
+    Field.OPACITY -> R.string.field_opacity
+}
+
 @Composable
 internal fun Inspector(
     editor: EditorViewModel,
+    session: EditorSession,
     detail: LayerDetail,
     projectWidth: Int,
     projectHeight: Int,
     modifier: Modifier = Modifier,
 ) {
+    // The field whose easing is open in the graph editor.
+    var graph by rememberSaveable { mutableStateOf<Field?>(null) }
     var tab by rememberSaveable { mutableStateOf(Tab.Transform) }
     Column(modifier.fillMaxWidth()) {
         Row(
@@ -88,7 +102,10 @@ internal fun Inspector(
             ChoiceRow(
                 options = Tab.entries.map { it to stringResource(it.label) },
                 selected = tab,
-                onSelect = { tab = it },
+                onSelect = {
+                    tab = it
+                    graph = null
+                },
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = { editor.inspecting = false }) {
@@ -102,18 +119,37 @@ internal fun Inspector(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            when (tab) {
-                Tab.Transform -> TransformTab(editor, detail, projectWidth, projectHeight)
-                Tab.Blend -> BlendTab(editor, detail)
-                Tab.Color -> ColorTab(editor, detail)
-                Tab.Effects -> EffectsTab(editor, detail)
+            val open = graph
+            if (open != null) {
+                GraphEditor(
+                    editor = editor,
+                    session = session,
+                    id = detail.id,
+                    field = open,
+                    title = stringResource(fieldTitle(open)),
+                    onBack = { graph = null },
+                )
+            } else {
+                when (tab) {
+                    Tab.Transform -> TransformTab(
+                        editor = editor,
+                        session = session,
+                        detail = detail,
+                        projectWidth = projectWidth,
+                        projectHeight = projectHeight,
+                        onGraph = { graph = it },
+                    )
+                    Tab.Blend -> BlendTab(editor, detail)
+                    Tab.Color -> ColorTab(editor, detail)
+                    Tab.Effects -> EffectsTab(editor, detail)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun LabeledSlider(
+internal fun LabeledSlider(
     label: String,
     value: Double,
     range: ClosedFloatingPointRange<Float>,
@@ -137,9 +173,11 @@ private fun LabeledSlider(
 @Composable
 private fun TransformTab(
     editor: EditorViewModel,
+    session: EditorSession,
     detail: LayerDetail,
     projectWidth: Int,
     projectHeight: Int,
+    onGraph: (Field) -> Unit,
 ) {
     val id = detail.id
     fun row(field: Field) = detail.fields.first { it.field == field }
@@ -148,14 +186,21 @@ private fun TransformTab(
     }
 
     @Composable
-    fun Header(@StringRes title: Int, field: Field) {
+    fun Header(field: Field) {
         val current = row(field)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(title),
+                stringResource(fieldTitle(field)),
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f),
             )
+            if (current.animated &&
+                session.segment(id, field, editor.timeMs.toULong()) != null
+            ) {
+                TextButton(onClick = { onGraph(field) }) {
+                    Text(stringResource(R.string.action_graph))
+                }
+            }
             // Filled when there is a keyframe at the playhead.
             TextButton(onClick = { editor.edit { it.toggleKey(id, field, editor.timeMs.toULong()); null } }) {
                 Text(
@@ -172,7 +217,7 @@ private fun TransformTab(
     val height = projectHeight.toFloat()
 
     val position = row(Field.POSITION)
-    Header(R.string.field_position, Field.POSITION)
+    Header(Field.POSITION)
     LabeledSlider("X", position.x, -width..2 * width, "${position.x.roundToInt()}", editor) {
         set(Field.POSITION, it, position.y)
     }
@@ -181,26 +226,26 @@ private fun TransformTab(
     }
 
     val scale = row(Field.SCALE)
-    Header(R.string.field_scale, Field.SCALE)
+    Header(Field.SCALE)
     LabeledSlider(stringResource(R.string.field_scale), scale.x, 0.05f..5f, percent(scale.x), editor) {
         // Keep the proportions.
         set(Field.SCALE, it, scale.y * it / scale.x)
     }
 
     val rotation = row(Field.ROTATION)
-    Header(R.string.field_rotation, Field.ROTATION)
+    Header(Field.ROTATION)
     LabeledSlider("\u00B0", rotation.x, -360f..360f, "${rotation.x.roundToInt()}\u00B0", editor) {
         set(Field.ROTATION, it, 0.0)
     }
 
     val opacity = row(Field.OPACITY)
-    Header(R.string.field_opacity, Field.OPACITY)
+    Header(Field.OPACITY)
     LabeledSlider("\u03B1", opacity.x, 0f..1f, percent(opacity.x), editor) {
         set(Field.OPACITY, it, 0.0)
     }
 
     val skew = row(Field.SKEW)
-    Header(R.string.field_skew, Field.SKEW)
+    Header(Field.SKEW)
     LabeledSlider("X", skew.x, -60f..60f, "${skew.x.roundToInt()}\u00B0", editor) {
         set(Field.SKEW, it, skew.y)
     }
@@ -210,7 +255,7 @@ private fun TransformTab(
 
     val anchor = row(Field.ANCHOR)
     val reach = maxOf(width, height) / 2
-    Header(R.string.field_anchor, Field.ANCHOR)
+    Header(Field.ANCHOR)
     LabeledSlider("X", anchor.x, -reach..reach, "${anchor.x.roundToInt()}", editor) {
         set(Field.ANCHOR, it, anchor.y)
     }

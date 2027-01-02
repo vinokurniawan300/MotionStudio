@@ -10,8 +10,8 @@ use motion_render::gpu::RenderError;
 
 pub use preview::PreviewRenderer;
 pub use session::{
-    Blend, EditorSession, EditorState, EffectChoice, EffectRow, Field, FieldRow, LayerDetail,
-    LayerRow, ParamRow, ShapeChoice,
+    Blend, Curve, EditorSession, EditorState, EffectChoice, EffectRow, Field, FieldRow,
+    LayerDetail, LayerRow, ParamRow, SegmentRow, ShapeChoice, curve_presets, curve_samples,
 };
 
 uniffi::setup_scaffolding!();

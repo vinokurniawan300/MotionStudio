@@ -183,7 +183,7 @@ impl Editor {
     }
 
     /// Replaces the layer, folding into the running gesture if it is the same.
-    fn change(
+    pub(super) fn change(
         &mut self,
         id: LayerId,
         edit: impl FnOnce(&mut Layer) -> Result<(), EditError>,

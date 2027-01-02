@@ -3,9 +3,9 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use motion_core::{
-    Background, BlendMode, EditError, Editor, EffectKind, FrameRate, Layer, LayerId, LayerKind,
-    Project, ProjectSettings, Rgba, ShapePreset, TransformField, field_keys, field_value,
-    from_json, keyframe_times, param_range, to_json,
+    Background, BlendMode, Easing, EditError, Editor, EffectKind, FrameRate, Layer, LayerId,
+    LayerKind, Project, ProjectSettings, Rgba, ShapePreset, TransformField, field_keys,
+    field_segment, field_value, from_json, keyframe_times, param_range, to_json,
 };
 
 use crate::{MotionError, ProjectSnapshot};
@@ -161,6 +161,70 @@ pub struct LayerDetail {
     /// `None` for layers without a color.
     pub fill_argb: Option<u32>,
     pub effects: Vec<EffectRow>,
+}
+
+/// How a value travels between two keyframes.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum Curve {
+    Linear,
+    Step,
+    Bezier { x1: f64, y1: f64, x2: f64, y2: f64 },
+    Spring { stiffness: f64, damping: f64 },
+}
+
+impl From<Curve> for Easing {
+    fn from(curve: Curve) -> Self {
+        match curve {
+            Curve::Linear => Self::Linear,
+            Curve::Step => Self::Step,
+            Curve::Bezier { x1, y1, x2, y2 } => Self::CubicBezier { x1, y1, x2, y2 },
+            Curve::Spring { stiffness, damping } => Self::Spring { stiffness, damping },
+        }
+    }
+}
+
+impl From<Easing> for Curve {
+    fn from(easing: Easing) -> Self {
+        match easing {
+            Easing::Linear => Self::Linear,
+            Easing::Step => Self::Step,
+            Easing::CubicBezier { x1, y1, x2, y2 } => Self::Bezier { x1, y1, x2, y2 },
+            Easing::Spring { stiffness, damping } => Self::Spring { stiffness, damping },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, uniffi::Record)]
+pub struct SegmentRow {
+    pub from_ms: u64,
+    pub to_ms: u64,
+    pub curve: Curve,
+}
+
+/// Linear, step, ease in, ease out, ease in-out, overshoot and spring.
+#[uniffi::export]
+pub fn curve_presets() -> Vec<Curve> {
+    [
+        Easing::Linear,
+        Easing::Step,
+        Easing::EASE_IN,
+        Easing::EASE_OUT,
+        Easing::EASE_IN_OUT,
+        Easing::OVERSHOOT,
+        Easing::SPRING,
+    ]
+    .map(Curve::from)
+    .to_vec()
+}
+
+/// Progress at `count + 1` even steps through a segment lasting `seconds`.
+#[uniffi::export]
+pub fn curve_samples(curve: Curve, seconds: f64, count: u32) -> Vec<f64> {
+    let easing = Easing::from(curve);
+    let count = count.clamp(1, 512);
+    (0..=count)
+        .map(|i| easing.apply(f64::from(i) / f64::from(count), seconds))
+        .collect()
 }
 
 fn color(argb: u32) -> Rgba {
@@ -427,6 +491,28 @@ impl EditorSession {
         self.edit(|e| e.toggle_key(LayerId(id), field.into(), time_ms))
     }
 
+    /// The keyframe segment at the playhead, if the field is animated.
+    pub fn segment(&self, id: u64, field: Field, time_ms: u64) -> Option<SegmentRow> {
+        let editor = self.lock();
+        let layer = editor.project().layer(LayerId(id))?;
+        let segment = field_segment(layer, field.into(), time_ms)?;
+        Some(SegmentRow {
+            from_ms: segment.from_ms,
+            to_ms: segment.to_ms,
+            curve: segment.easing.into(),
+        })
+    }
+
+    pub fn set_curve(
+        &self,
+        id: u64,
+        field: Field,
+        time_ms: u64,
+        curve: Curve,
+    ) -> Result<(), MotionError> {
+        self.edit(|e| e.set_easing(LayerId(id), field.into(), time_ms, curve.into()))
+    }
+
     pub fn set_blend(&self, id: u64, blend: Blend) -> Result<(), MotionError> {
         self.edit(|e| e.set_blend(LayerId(id), blend.into()))
     }
@@ -499,6 +585,22 @@ mod tests {
         let detail = reopened.detail(first, 0).unwrap();
         assert_eq!(detail.effects[0].name, "Gaussian blur");
         assert_eq!(detail.fields.len(), 6);
+    }
+
+    #[test]
+    fn curves_cross_the_boundary() {
+        let session = EditorSession::new(1080, 1080, 30, 3_000, None).unwrap();
+        let id = session.add_shape(ShapeChoice::Ellipse, 0).unwrap();
+        assert!(session.segment(id, Field::Position, 0).is_none());
+        session.toggle_key(id, Field::Position, 0).unwrap();
+        session.toggle_key(id, Field::Position, 1_000).unwrap();
+        for curve in curve_presets() {
+            session.set_curve(id, Field::Position, 0, curve).unwrap();
+            let segment = session.segment(id, Field::Position, 0).unwrap();
+            assert_eq!(segment.curve, curve);
+            let samples = curve_samples(curve, 1.0, 10);
+            assert_eq!((samples.len(), samples[0], samples[10]), (11, 0.0, 1.0));
+        }
     }
 
     #[test]

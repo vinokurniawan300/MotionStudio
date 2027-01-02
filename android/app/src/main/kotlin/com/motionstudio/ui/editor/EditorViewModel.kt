@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import com.motionstudio.core.Curve
 import com.motionstudio.core.EditorSession
 import com.motionstudio.core.EditorState
 import com.motionstudio.data.ProjectStore
@@ -50,6 +51,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     var timeMs by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
+
+    /** The easing copied in the graph editor. */
+    var copiedCurve by mutableStateOf<Curve?>(null)
 
     /** Whether the inspector replaces the timeline. */
     var inspecting by mutableStateOf(false)

@@ -218,6 +218,7 @@ fun EditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
                     )
                     Inspector(
                         editor = editor,
+                        session = session,
                         detail = inspected,
                         projectWidth = settings.width.toInt(),
                         projectHeight = settings.height.toInt(),

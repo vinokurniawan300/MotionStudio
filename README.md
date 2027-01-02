@@ -74,4 +74,11 @@ mengunggah APK debug.
 - Inspector: posisi, skala, rotasi, opacity, skew, anchor (dengan keyframe), blend,
   warna, dan efek (Gaussian Blur, Exposure Gamma, Tiles, Glow, Oscillate, Swing).
 - Satu gesture atau satu tarikan slider adalah satu langkah undo.
-- Belum ada: graph editor (keyframe baru memakai ease in/out) dan zoom tampilan preview.
+- Belum ada saat itu: graph editor dan zoom tampilan preview.
+
+## Tahap 7: graph editor
+- Di tab Move, tombol Graph muncul pada properti yang punya minimal dua keyframe.
+- Kurva yang diedit adalah segmen antar keyframe tempat playhead berada.
+- Geser dua handle Bezier, atau pilih preset (Linear, Step, Ease, Overshoot, Spring).
+- Spring punya slider stiffness dan damping; kurva bisa disalin dan ditempel.
+- Belum ada: export dan zoom tampilan preview.

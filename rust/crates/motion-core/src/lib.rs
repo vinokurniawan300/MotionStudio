@@ -21,8 +21,8 @@ pub use animation::{Interpolate, Keyframe, Property, Vec2};
 pub use color::Rgba;
 pub use easing::Easing;
 pub use editor::{
-    EditError, Editor, ShapePreset, TransformField, field_keys, field_value, keyframe_times,
-    param_range,
+    EditError, Editor, Segment, ShapePreset, TransformField, field_keys, field_segment,
+    field_value, keyframe_times, param_range,
 };
 pub use effect::{Effect, EffectKind};
 pub use geometry::Affine;

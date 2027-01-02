@@ -89,4 +89,17 @@
     <string name="color_value">Brightness</string>
     <string name="color_alpha">Alpha</string>
     <string name="action_add_effect">Add effect</string>
+    <string name="action_graph">Graph</string>
+    <string name="graph_needs_keys">Add two keyframes to edit the curve.</string>
+    <string name="action_copy_curve">Copy curve</string>
+    <string name="action_paste_curve">Paste curve</string>
+    <string name="curve_linear">Linear</string>
+    <string name="curve_step">Step</string>
+    <string name="curve_ease_in">Ease in</string>
+    <string name="curve_ease_out">Ease out</string>
+    <string name="curve_ease_in_out">Ease in-out</string>
+    <string name="curve_overshoot">Overshoot</string>
+    <string name="curve_spring">Spring</string>
+    <string name="spring_stiffness">Stiffness</string>
+    <string name="spring_damping">Damping</string>
 </resources>
