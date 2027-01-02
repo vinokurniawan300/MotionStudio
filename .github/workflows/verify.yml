@@ -51,6 +51,10 @@ jobs:
         run: sh ./gradlew assembleRelease
         working-directory: android
       - uses: actions/upload-artifact@v4
+        with:
+          name: motionstudio-release-apk
+          path: android/app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lint-report

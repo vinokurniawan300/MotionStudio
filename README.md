@@ -89,3 +89,10 @@ mengunggah APK debug.
 - GIF dibatasi 25 fps. MP4 tidak punya alpha, jadi area transparan menjadi hitam.
 - Export berjalan selama aplikasi hidup; belum memakai foreground service.
 - Belum ada: audio dan zoom tampilan preview.
+
+### Kecepatan export
+- MP4: GPU menggambar langsung ke input encoder; kalau perangkat tidak mendukung,
+  otomatis kembali ke jalur salin piksel. Pesan selesai menyebut durasinya.
+- Untuk kecepatan penuh pakai APK release (`motionstudio-release-apk` di CI); masih
+  ditandatangani dengan kunci debug, jadi hanya untuk pengujian.
+

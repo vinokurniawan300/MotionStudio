@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -226,9 +227,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         thread(name = "export") {
             // Encoders need a seekable file, which a document may not be.
             val temporary = File(app.cacheDir, "export.tmp")
+            val began = SystemClock.elapsedRealtime()
+            var direct = false
             val result = runCatching {
                 Exporter(current, shortSide.toUInt(), format.fpsLimit.toUInt()).use { exporter ->
-                    export(exporter, format, temporary) { progress ->
+                    direct = export(exporter, format, temporary) { progress ->
                         if (exportCancelled.get()) throw ExportCancelled()
                         main.post { if (exportProgress != null) exportProgress = progress }
                     }
@@ -244,7 +247,16 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             main.post {
                 exportProgress = null
                 message = result.fold(
-                    onSuccess = { app.getString(R.string.export_finished) },
+                    // The time and method help to judge the speed on a device.
+                    onSuccess = {
+                        val seconds = (SystemClock.elapsedRealtime() - began) / 1000f
+                        val finished = if (direct) {
+                            R.string.export_finished_direct
+                        } else {
+                            R.string.export_finished
+                        }
+                        app.getString(finished, seconds)
+                    },
                     onFailure = {
                         if (it is ExportCancelled) {
                             app.getString(R.string.export_cancelled)

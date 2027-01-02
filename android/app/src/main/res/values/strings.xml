@@ -106,7 +106,8 @@
     <string name="export_hint_gif">Up to 25 fps and 255 colors per frame.</string>
     <string name="export_hint_png">One PNG per frame in a ZIP file, with transparency.</string>
     <string name="export_running">Exporting</string>
-    <string name="export_finished">Export finished</string>
+    <string name="export_finished">Export finished in %1$.1f s</string>
+    <string name="export_finished_direct">Export finished in %1$.1f s (direct GPU)</string>
     <string name="export_cancelled">Export cancelled</string>
     <string name="export_failed">Export failed: %1$s</string>
 </resources>

@@ -143,13 +143,36 @@ impl Renderer {
         self.queue.present(frame);
     }
 
-    /// Draws into a surface view of the given size and format.
+    /// Draws into a surface view of the given size and format, with a
+    /// checkerboard behind transparent areas.
     pub fn render(
         &mut self,
         plan: &DrawPlan,
         output: &wgpu::TextureView,
         format: wgpu::TextureFormat,
         size: [u32; 2],
+    ) {
+        self.draw(plan, output, format, size, CHECKER_CELL);
+    }
+
+    /// Like `render`, but over black, as exported video has no alpha.
+    pub fn render_opaque(
+        &mut self,
+        plan: &DrawPlan,
+        output: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        size: [u32; 2],
+    ) {
+        self.draw(plan, output, format, size, 0);
+    }
+
+    fn draw(
+        &mut self,
+        plan: &DrawPlan,
+        output: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        size: [u32; 2],
+        checker_cell: u32,
     ) {
         self.resize(size);
         let mut encoder = self.device.create_command_encoder(&Default::default());
@@ -160,7 +183,7 @@ impl Renderer {
             pipeline(device, source, format, 1, None, &[])
         });
         let present = present.clone();
-        let params = self.uniform(&[CHECKER_CELL, 0, 0, 0]);
+        let params = self.uniform(&[checker_cell, 0, 0, 0]);
         let bindings = self.bind(
             &present,
             &[
@@ -223,11 +246,12 @@ impl Renderer {
         let mapped = slice
             .get_mapped_range()
             .map_err(|e| RenderError::Readback(e.to_string()))?;
-        Ok(mapped
-            .chunks_exact(padded as usize)
-            .flat_map(|line| &line[..row as usize])
-            .copied()
-            .collect())
+        // Whole rows at a time: a byte iterator is far slower here.
+        let mut pixels = Vec::with_capacity(row as usize * height as usize);
+        for line in mapped.chunks_exact(padded as usize) {
+            pixels.extend_from_slice(&line[..row as usize]);
+        }
+        Ok(pixels)
     }
 
     fn resize(&mut self, size: [u32; 2]) {

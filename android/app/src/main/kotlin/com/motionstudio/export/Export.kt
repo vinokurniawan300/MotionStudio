@@ -6,9 +6,13 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.util.Log
+import android.view.Surface
 import androidx.annotation.StringRes
 import com.motionstudio.R
+import com.motionstudio.canvas.NativeWindow
 import com.motionstudio.core.Exporter
+import com.motionstudio.core.PreviewRenderer
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.Locale
@@ -38,11 +42,12 @@ private const val TIMEOUT_US = 10_000L
  * Writes the whole export into [target]. Call from a worker thread; [step]
  * receives the progress and throws [ExportCancelled] to stop.
  */
-fun export(exporter: Exporter, format: ExportFormat, target: File, step: (Float) -> Unit) {
+fun export(exporter: Exporter, format: ExportFormat, target: File, step: (Float) -> Unit): Boolean {
+    var direct = false
     val frames = exporter.frames().toInt()
     val report = { frame: Int -> step(frame.toFloat() / frames) }
     when (format) {
-        ExportFormat.MP4 -> video(exporter, target, report)
+        ExportFormat.MP4 -> direct = mp4(exporter, target, report)
         ExportFormat.GIF -> {
             repeat(frames) {
                 report(it)
@@ -52,6 +57,26 @@ fun export(exporter: Exporter, format: ExportFormat, target: File, step: (Float)
         }
         ExportFormat.PNG -> images(exporter, target, report)
     }
+    return direct
+}
+
+/**
+ * Lets the GPU draw straight into the encoder, which is much faster. Not every
+ * device supports that, so a failure falls back to copying the pixels over.
+ * Returns whether the direct path was used.
+ */
+private fun mp4(exporter: Exporter, target: File, report: (Int) -> Unit): Boolean {
+    try {
+        video(exporter, target, report, direct = true)
+        return true
+    } catch (cancelled: ExportCancelled) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w("MotionExport", "direct encoding failed, copying frames instead", error)
+    }
+    target.delete()
+    video(exporter, target, report, direct = false)
+    return false
 }
 
 private fun images(exporter: Exporter, target: File, report: (Int) -> Unit) {
@@ -75,7 +100,7 @@ private fun images(exporter: Exporter, target: File, report: (Int) -> Unit) {
 }
 
 /** H.264 in MP4 through the device's encoder. */
-private fun video(exporter: Exporter, target: File, report: (Int) -> Unit) {
+private fun video(exporter: Exporter, target: File, report: (Int) -> Unit, direct: Boolean) {
     val width = exporter.width().toInt()
     val height = exporter.height().toInt()
     val fps = exporter.fps().toInt()
@@ -83,7 +108,11 @@ private fun video(exporter: Exporter, target: File, report: (Int) -> Unit) {
     val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
         setInteger(
             MediaFormat.KEY_COLOR_FORMAT,
-            MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible,
+            if (direct) {
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
+            } else {
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
+            },
         )
         val bitRate = (width.toLong() * height * fps * 15 / 100).coerceIn(2_000_000L, 40_000_000L)
         setInteger(MediaFormat.KEY_BIT_RATE, bitRate.toInt())
@@ -95,49 +124,91 @@ private fun video(exporter: Exporter, target: File, report: (Int) -> Unit) {
         setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
     }
     val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+    var surface: Surface? = null
+    var renderer: PreviewRenderer? = null
     var muxer: MediaMuxer? = null
     try {
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        if (direct) {
+            val input = codec.createInputSurface()
+            surface = input
+            renderer = PreviewRenderer(
+                NativeWindow.acquire(input).toULong(),
+                width.toUInt(),
+                height.toUInt(),
+            )
+        }
         codec.start()
         val output = MediaMuxer(target.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         muxer = output
         val info = MediaCodec.BufferInfo()
         var track = -1
-        var next = 0
-        var inputDone = false
-        while (true) {
-            // Also while draining, so that a slow encoder can be cancelled.
-            report(next)
-            if (!inputDone) {
-                val index = codec.dequeueInputBuffer(TIMEOUT_US)
-                if (index >= 0) {
-                    val time = next * 1_000_000L / fps
-                    if (next < frames) {
-                        val image = checkNotNull(codec.getInputImage(index))
-                        fill(image, exporter.renderI420(next.toUInt()), width, height)
-                        codec.queueInputBuffer(index, 0, width * height * 3 / 2, time, 0)
-                        next++
-                    } else {
-                        codec.queueInputBuffer(index, 0, 0, time, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                        inputDone = true
-                    }
-                }
-            }
-            val index = codec.dequeueOutputBuffer(info, TIMEOUT_US)
+        var written = 0
+        var finished = false
+
+        /** Moves one encoded buffer to the file; returns whether there was one. */
+        fun drain(timeoutUs: Long): Boolean {
+            val index = codec.dequeueOutputBuffer(info, timeoutUs)
             if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 track = output.addTrack(codec.outputFormat)
                 output.start()
-            } else if (index >= 0) {
-                val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
-                if (!config && info.size > 0) {
-                    output.writeSampleData(track, checkNotNull(codec.getOutputBuffer(index)), info)
+                return true
+            }
+            if (index < 0) return false
+            val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
+            if (!config && info.size > 0) {
+                // Surface input is stamped with the wall clock. Frames come out
+                // in order, so their real times follow from the count.
+                info.presentationTimeUs = written * 1_000_000L / fps
+                output.writeSampleData(track, checkNotNull(codec.getOutputBuffer(index)), info)
+                written++
+            }
+            codec.releaseOutputBuffer(index, false)
+            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) finished = true
+            return true
+        }
+
+        var next = 0
+        var inputDone = false
+        while (!finished) {
+            // Also while draining, so that a slow encoder can be cancelled.
+            report(next)
+            val gpu = renderer
+            if (gpu != null) {
+                if (next < frames) {
+                    gpu.renderExport(exporter, next.toUInt())
+                    next++
+                    while (drain(0)) Unit
+                } else {
+                    if (!inputDone) codec.signalEndOfInputStream()
+                    inputDone = true
+                    drain(TIMEOUT_US)
                 }
-                codec.releaseOutputBuffer(index, false)
-                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+            } else {
+                if (!inputDone) {
+                    val index = codec.dequeueInputBuffer(TIMEOUT_US)
+                    if (index >= 0) {
+                        val time = next * 1_000_000L / fps
+                        if (next < frames) {
+                            val image = checkNotNull(codec.getInputImage(index))
+                            fill(image, exporter.renderI420(next.toUInt()), width, height)
+                            codec.queueInputBuffer(index, 0, width * height * 3 / 2, time, 0)
+                            next++
+                        } else {
+                            codec.queueInputBuffer(index, 0, 0, time, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        }
+                    }
+                }
+                drain(TIMEOUT_US)
             }
         }
+        check(written == frames) { "the encoder kept $written of $frames frames" }
         output.stop()
     } finally {
+        // The renderer draws into the surface, so it goes first.
+        renderer?.close()
+        surface?.release()
         codec.release()
         // Releasing an unfinished muxer can throw, which would hide the real error.
         runCatching { muxer?.release() }

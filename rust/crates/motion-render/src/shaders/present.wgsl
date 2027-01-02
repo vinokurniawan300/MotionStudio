@@ -19,6 +19,10 @@ fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
 @fragment
 fn fs_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let color = textureLoad(frame_tex, vec2<i32>(position.xy), 0);
+    // A cell of 0 means no checkerboard: the premultiplied color is over black.
+    if params.cell == 0u {
+        return vec4<f32>(color.rgb, 1.0);
+    }
     let cell = vec2<u32>(position.xy) / params.cell;
     var checker = 1.0;
     if (cell.x + cell.y) % 2u == 1u {

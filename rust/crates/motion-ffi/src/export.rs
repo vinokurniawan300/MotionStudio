@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use motion_core::{Project, evaluate_scene};
 use motion_export::{Gif, frame_count, gif_delay, i420, output_size};
 use motion_render::gpu::{RenderError, Renderer};
-use motion_render::plan::plan;
+use motion_render::plan::{DrawPlan, plan};
 
 use crate::{EditorSession, MotionError};
 
@@ -30,15 +30,18 @@ impl Exporter {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn frame(&self, renderer: &mut Renderer, index: u32) -> Result<Vec<u8>, RenderError> {
+    pub(crate) fn plan_at(&self, index: u32) -> DrawPlan {
         let time_ms = u64::from(index) * 1000 / u64::from(self.fps);
         let settings = self.project.settings;
-        let plan = plan(
+        plan(
             &evaluate_scene(&self.project, time_ms),
             [settings.width, settings.height],
             self.size[0],
-        );
-        renderer.render_rgba(&plan, self.size)
+        )
+    }
+
+    fn frame(&self, renderer: &mut Renderer, index: u32) -> Result<Vec<u8>, RenderError> {
+        renderer.render_rgba(&self.plan_at(index), self.size)
     }
 }
 

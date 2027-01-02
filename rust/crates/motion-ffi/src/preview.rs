@@ -7,7 +7,7 @@ use motion_core::evaluate_scene;
 use motion_render::gpu::{RenderError, Renderer};
 use motion_render::plan::plan;
 
-use crate::{EditorSession, MotionError};
+use crate::{EditorSession, Exporter, MotionError};
 
 /// Releases the native window; must outlive the surface built on it.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -31,18 +31,25 @@ impl State {
         self.surface.configure(self.renderer.device(), &self.config);
     }
 
-    fn draw(&mut self, editor: &EditorSession, time_ms: u64) -> Result<(), RenderError> {
+    /// The next frame to draw into, or `None` if it should be skipped.
+    fn acquire(&mut self) -> Result<Option<wgpu::SurfaceTexture>, RenderError> {
         use wgpu::CurrentSurfaceTexture as Current;
-        let frame = match self.surface.get_current_texture() {
+        Ok(Some(match self.surface.get_current_texture() {
             Current::Success(frame) | Current::Suboptimal(frame) => frame,
             // Try again with the next request.
-            Current::Timeout | Current::Occluded => return Ok(()),
+            Current::Timeout | Current::Occluded => return Ok(None),
             Current::Outdated => {
                 self.configure(self.config.width, self.config.height);
-                return Ok(());
+                return Ok(None);
             }
             Current::Lost => return Err(RenderError::Surface("surface lost".into())),
             Current::Validation => return Err(RenderError::Surface("validation failed".into())),
+        }))
+    }
+
+    fn draw(&mut self, editor: &EditorSession, time_ms: u64) -> Result<(), RenderError> {
+        let Some(frame) = self.acquire()? else {
+            return Ok(());
         };
         let size = [self.config.width, self.config.height];
         // The session is locked only while the frame is evaluated.
@@ -135,5 +142,22 @@ impl PreviewRenderer {
 
     pub fn render(&self, editor: Arc<EditorSession>, time_ms: u64) -> Result<(), MotionError> {
         Ok(self.lock().draw(&editor, time_ms)?)
+    }
+
+    /// Draws one export frame straight into a video encoder's input surface,
+    /// which avoids reading the pixels back. A skipped frame is an error here.
+    pub fn render_export(&self, exporter: Arc<Exporter>, index: u32) -> Result<(), MotionError> {
+        let mut state = self.lock();
+        let frame = state
+            .acquire()?
+            .ok_or_else(|| RenderError::Surface("the encoder did not take a frame".into()))?;
+        let view = frame.texture.create_view(&Default::default());
+        let size = [state.config.width, state.config.height];
+        let format = state.config.format;
+        state
+            .renderer
+            .render_opaque(&exporter.plan_at(index), &view, format, size);
+        state.renderer.present(frame);
+        Ok(())
     }
 }

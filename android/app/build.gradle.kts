@@ -26,6 +26,9 @@ android {
             ndk { abiFilters += "arm64-v8a" }
         }
         release {
+            // Signed with the debug key so that it can be installed for testing.
+            // A published app needs its own key.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
