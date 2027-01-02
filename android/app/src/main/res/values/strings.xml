@@ -19,7 +19,6 @@
     <string name="preview_error">Preview failed: %1$s</string>
     <string name="project_format">%1$dp • %2$dfps</string>
     <string name="engine_version">Rust engine %1$s</string>
-    <string name="current_project">Your project</string>
     <string name="action_undo">Undo</string>
     <string name="action_redo">Redo</string>
     <string name="action_export">Export</string>
@@ -60,4 +59,12 @@
     <string name="background_white">White</string>
     <string name="background_transparent">None</string>
     <string name="action_create_size">Create %1$d × %2$d</string>
+    <string name="project_name">Project %1$s</string>
+    <string name="delete_project_title">Delete project?</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_import">Open project file</string>
+    <string name="action_toggle_lock">Lock or unlock layer</string>
+    <string name="action_more">More actions</string>
+    <string name="action_move_up">Move layer up</string>
+    <string name="action_move_down">Move layer down</string>
 </resources>

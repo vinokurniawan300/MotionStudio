@@ -19,9 +19,13 @@ private fun Hub(darkTheme: Boolean, dynamicColor: Boolean) {
     MotionStudioTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {
         HubScreen(
             demo = Sample,
-            current = null,
+            projects = listOf(Sample.copy(width = 1080, height = 1920, id = "1798862400000")),
+            message = null,
+            onMessageShown = {},
             onOpenDemo = {},
-            onResume = {},
+            onOpen = {},
+            onDelete = {},
+            onImport = {},
             onNewProject = {},
             onSettings = {},
         )

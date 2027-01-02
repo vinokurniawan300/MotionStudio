@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use motion_core::{
     Background, EditError, Editor, FrameRate, LayerId, Project, ProjectSettings, Rgba, ShapePreset,
-    to_json,
+    from_json, keyframe_times, to_json,
 };
 
 use crate::{MotionError, ProjectSnapshot};
@@ -37,6 +37,9 @@ pub struct LayerRow {
     pub start_ms: u64,
     pub end_ms: u64,
     pub visible: bool,
+    pub locked: bool,
+    /// Times that have a keyframe, sorted.
+    pub keyframes_ms: Vec<u64>,
 }
 
 /// An immutable snapshot of everything the editor screen shows.
@@ -113,6 +116,12 @@ impl EditorSession {
         Self::from_project(motion_render::demo::project())
     }
 
+    /// Opens a project file written by `to_json`.
+    #[uniffi::constructor]
+    pub fn load(json: String) -> Result<Arc<Self>, MotionError> {
+        Ok(Self::from_project(from_json(&json)?))
+    }
+
     pub fn state(&self) -> EditorState {
         let editor = self.lock();
         let project = editor.project();
@@ -128,6 +137,8 @@ impl EditorSession {
                     start_ms: layer.start_ms,
                     end_ms: layer.end_ms,
                     visible: layer.visible,
+                    locked: layer.locked,
+                    keyframes_ms: keyframe_times(layer),
                 })
                 .collect(),
             can_undo: editor.can_undo(),
@@ -163,6 +174,18 @@ impl EditorSession {
         self.edit(|e| e.toggle_visible(LayerId(id)))
     }
 
+    pub fn move_layer(&self, id: u64, start_ms: u64) -> Result<(), MotionError> {
+        self.edit(|e| e.move_to(LayerId(id), start_ms))
+    }
+
+    pub fn reorder_layer(&self, id: u64, up: bool) -> Result<(), MotionError> {
+        self.edit(|e| e.reorder(LayerId(id), up))
+    }
+
+    pub fn toggle_layer_locked(&self, id: u64) -> Result<(), MotionError> {
+        self.edit(|e| e.toggle_locked(LayerId(id)))
+    }
+
     pub fn undo(&self) -> Result<(), MotionError> {
         self.edit(|e| e.undo().map(drop))
     }
@@ -194,7 +217,10 @@ mod tests {
         assert!(state.can_undo && !state.can_redo);
         session.undo().unwrap();
         assert!(session.state().can_redo);
-        assert!(session.to_json().unwrap().contains("format_version"));
+        let json = session.to_json().unwrap();
+        let reopened = EditorSession::load(json).unwrap();
+        assert_eq!(reopened.state().layers.len(), 1);
+        assert!(EditorSession::load("{".into()).is_err());
     }
 
     #[test]

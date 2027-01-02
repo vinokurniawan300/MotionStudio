@@ -1,25 +1,45 @@
 package com.motionstudio.ui.editor
 
+import android.app.Application
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import com.motionstudio.core.EditorSession
 import com.motionstudio.core.EditorState
+import com.motionstudio.data.ProjectStore
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.Executors
 
-/** Keeps the open sessions and the editor position across configuration changes. */
-class EditorViewModel : ViewModel() {
-    private var demoSession: EditorSession? = null
+private const val MAX_IMPORT_BYTES = 10 * 1024 * 1024
 
-    /** The user's project; kept in memory only for now. */
-    var project by mutableStateOf<EditorSession?>(null)
+data class SavedProject(val id: String, val state: EditorState)
+
+/** Keeps the open session and the editor position across configuration changes. */
+class EditorViewModel(application: Application) : AndroidViewModel(application) {
+    private val store = ProjectStore(File(application.filesDir, "projects"))
+
+    // One thread, so that file operations happen in the order they were asked for.
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    var projects by mutableStateOf<List<SavedProject>>(emptyList())
         private set
 
     var session by mutableStateOf<EditorSession?>(null)
         private set
     var state by mutableStateOf<EditorState?>(null)
+        private set
+
+    /** `null` for the demo scene, which is never saved. */
+    var projectId by mutableStateOf<String?>(null)
         private set
 
     /** Bumped after every edit so the preview redraws. */
@@ -31,8 +51,31 @@ class EditorViewModel : ViewModel() {
     var playing by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
 
+    /** Timeline zoom. */
+    var dpPerSecond by mutableFloatStateOf(80f)
+
+    /** Runs [work] on the file thread and hands the result to the main thread. */
+    private fun <T> background(work: () -> T, done: (T) -> Unit) {
+        io.execute {
+            val result = runCatching(work)
+            main.post { result.fold(done) { message = it.message } }
+        }
+    }
+
+    fun refresh() = background(
+        work = {
+            store.ids().mapNotNull { id ->
+                // A damaged file is left on disk but not listed.
+                runCatching {
+                    SavedProject(id, EditorSession.load(store.read(id)).use { it.state() })
+                }.getOrNull()
+            }
+        },
+        done = { projects = it },
+    )
+
     fun openDemo() {
-        open(demoSession ?: EditorSession.demo().also { demoSession = it })
+        open(EditorSession.demo(), null)
         playing = true
     }
 
@@ -40,9 +83,8 @@ class EditorViewModel : ViewModel() {
     fun create(make: () -> EditorSession): Boolean =
         runCatching(make).fold(
             onSuccess = {
-                project?.close()
-                project = it
-                open(it)
+                open(it, newId())
+                save()
                 true
             },
             onFailure = {
@@ -51,18 +93,63 @@ class EditorViewModel : ViewModel() {
             },
         )
 
-    fun resume() {
-        project?.let(::open)
+    fun openSaved(id: String, opened: () -> Unit) = background(
+        work = { EditorSession.load(store.read(id)) },
+        done = {
+            open(it, id)
+            opened()
+        },
+    )
+
+    fun importFile(uri: Uri, opened: () -> Unit) = background(
+        work = {
+            val resolver = getApplication<Application>().contentResolver
+            val bytes = checkNotNull(resolver.openInputStream(uri)).use { input ->
+                val buffer = ByteArray(MAX_IMPORT_BYTES + 1)
+                var length = 0
+                while (length < buffer.size) {
+                    val read = input.read(buffer, length, buffer.size - length)
+                    if (read < 0) break
+                    length += read
+                }
+                if (length > MAX_IMPORT_BYTES) throw IOException("project file is too large")
+                buffer.copyOf(length)
+            }
+            EditorSession.load(bytes.decodeToString())
+        },
+        done = {
+            open(it, newId())
+            save()
+            opened()
+        },
+    )
+
+    fun delete(id: String) {
+        background(work = { store.delete(id) }, done = { })
+        refresh()
     }
 
-    private fun open(next: EditorSession) {
+    private fun newId() = System.currentTimeMillis().toString()
+
+    private fun open(next: EditorSession, id: String?) {
+        session?.close()
         session = next
+        projectId = id
         state = next.state()
         selected = null
         timeMs = 0L
         playing = false
         message = null
         revision++
+    }
+
+    private fun save() {
+        val id = projectId ?: return
+        val current = session ?: return
+        runCatching { current.toJson() }.fold(
+            onSuccess = { json -> background(work = { store.write(id, json) }, done = { }) },
+            onFailure = { message = it.message },
+        )
     }
 
     /** Runs an edit; [action] returns the layer to select, or `null` to keep the selection. */
@@ -76,10 +163,12 @@ class EditorViewModel : ViewModel() {
         state = next
         if (next.layers.none { it.id == selected }) selected = null
         revision++
+        save()
     }
 
     override fun onCleared() {
-        demoSession?.close()
-        project?.close()
+        session?.close()
+        // Writes already queued still finish.
+        io.shutdown()
     }
 }

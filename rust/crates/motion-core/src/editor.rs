@@ -65,6 +65,7 @@ pub enum EditError {
     OutsideLayer,
     /// Group children are timed from the group start, which this would move.
     GroupTiming,
+    Locked,
 }
 
 impl fmt::Display for EditError {
@@ -73,6 +74,7 @@ impl fmt::Display for EditError {
             Self::Command(error) => error.fmt(f),
             Self::OutsideLayer => write!(f, "move the playhead inside the layer first"),
             Self::GroupTiming => write!(f, "groups cannot be split or trimmed at the start yet"),
+            Self::Locked => write!(f, "the layer is locked"),
         }
     }
 }
@@ -147,7 +149,7 @@ impl Editor {
 
     /// Removes the layer together with the masks clipping it.
     pub fn remove(&mut self, id: LayerId) -> Result<(), EditError> {
-        self.find(id)?;
+        self.editable(id)?;
         let mut commands: Vec<Command> = self
             .masks_of(id)
             .map(|mask| Command::RemoveLayer(mask.id))
@@ -171,7 +173,7 @@ impl Editor {
 
     /// Cuts a layer in two at `time_ms` and returns the second half.
     pub fn split(&mut self, id: LayerId, time_ms: u64) -> Result<LayerId, EditError> {
-        let (index, layer) = self.find(id)?;
+        let (index, layer) = self.editable(id)?;
         if time_ms <= layer.start_ms || time_ms >= layer.end_ms {
             return Err(EditError::OutsideLayer);
         }
@@ -189,7 +191,7 @@ impl Editor {
 
     /// Makes the layer begin at `time_ms`.
     pub fn trim_start(&mut self, id: LayerId, time_ms: u64) -> Result<(), EditError> {
-        let mut layer = self.find(id)?.1.clone();
+        let mut layer = self.editable(id)?.1.clone();
         if time_ms >= layer.end_ms {
             return Err(EditError::OutsideLayer);
         }
@@ -199,7 +201,7 @@ impl Editor {
 
     /// Makes the layer end just before `time_ms`.
     pub fn trim_end(&mut self, id: LayerId, time_ms: u64) -> Result<(), EditError> {
-        let mut layer = self.find(id)?.1.clone();
+        let mut layer = self.editable(id)?.1.clone();
         if time_ms <= layer.start_ms || time_ms > self.project.settings.duration_ms {
             return Err(EditError::OutsideLayer);
         }
@@ -211,6 +213,70 @@ impl Editor {
         let mut layer = self.find(id)?.1.clone();
         layer.visible = !layer.visible;
         self.apply(Command::ReplaceLayer(Box::new(layer)))
+    }
+
+    /// Slides the layer, its animation and its masks in time, keeping the
+    /// length. The start is limited so that everything stays on the timeline.
+    pub fn move_to(&mut self, id: LayerId, start_ms: u64) -> Result<(), EditError> {
+        let layer = self.editable(id)?.1;
+        let old = layer.start_ms;
+        let length = layer.end_ms - old;
+        let moved: Vec<Layer> = std::iter::once(layer)
+            .chain(self.masks_of(id))
+            .cloned()
+            .collect();
+        // Moving left stops where the first keyframe would go below zero.
+        let first_key = moved
+            .iter()
+            .flat_map(|l| keyframe_times(l).into_iter().chain([l.start_ms]))
+            .min()
+            .unwrap_or(0);
+        let latest = self
+            .project
+            .settings
+            .duration_ms
+            .saturating_sub(length)
+            .max(old);
+        let start = start_ms.clamp(old - first_key.min(old), latest);
+        if start == old {
+            return Ok(());
+        }
+        let commands = moved
+            .into_iter()
+            .map(|mut layer| {
+                delay(&mut layer, old, start);
+                Command::ReplaceLayer(Box::new(layer))
+            })
+            .collect();
+        self.apply(Command::Batch(commands))
+    }
+
+    /// Moves the layer one step up (towards the viewer) or down.
+    pub fn reorder(&mut self, id: LayerId, up: bool) -> Result<(), EditError> {
+        let index = self.find(id)?.0;
+        let target = if up {
+            (index + 1).min(self.project.layers.len() - 1)
+        } else {
+            index.saturating_sub(1)
+        };
+        if target == index {
+            return Ok(());
+        }
+        self.apply(Command::MoveLayer { id, index: target })
+    }
+
+    pub fn toggle_locked(&mut self, id: LayerId) -> Result<(), EditError> {
+        let mut layer = self.find(id)?.1.clone();
+        layer.locked = !layer.locked;
+        self.apply(Command::ReplaceLayer(Box::new(layer)))
+    }
+
+    fn editable(&self, id: LayerId) -> Result<(usize, &Layer), EditError> {
+        let found = self.find(id)?;
+        if found.1.locked {
+            return Err(EditError::Locked);
+        }
+        Ok(found)
     }
 
     fn apply(&mut self, command: Command) -> Result<(), EditError> {
@@ -283,6 +349,82 @@ fn shift(position: &mut Property<Vec2>, [dx, dy]: Vec2) {
     position.value = [position.value[0] + dx, position.value[1] + dy];
     for key in &mut position.keyframes {
         key.value = [key.value[0] + dx, key.value[1] + dy];
+    }
+}
+
+/// Every time at which some property of the layer has a keyframe, sorted.
+pub fn keyframe_times(layer: &Layer) -> Vec<u64> {
+    fn add<T>(times: &mut Vec<u64>, property: &Property<T>) {
+        times.extend(property.keyframes.iter().map(|k| k.time_ms));
+    }
+    let mut times = Vec::new();
+    let t = &layer.transform;
+    for property in [&t.position, &t.anchor, &t.scale, &t.skew] {
+        add(&mut times, property);
+    }
+    add(&mut times, &t.rotation);
+    add(&mut times, &layer.opacity);
+    for effect in &layer.effects {
+        for property in effect.params.values() {
+            add(&mut times, property);
+        }
+    }
+    match &layer.kind {
+        LayerKind::Shape { fill, .. } => add(&mut times, fill),
+        LayerKind::Text { size, color, .. } => {
+            add(&mut times, size);
+            add(&mut times, color);
+        }
+        LayerKind::Video { volume, .. } | LayerKind::Audio { volume, .. } => {
+            add(&mut times, volume);
+        }
+        LayerKind::Camera { zoom } => add(&mut times, zoom),
+        LayerKind::Image { .. }
+        | LayerKind::Null
+        | LayerKind::Group { .. }
+        | LayerKind::Mask { .. } => {}
+    }
+    times.sort_unstable();
+    times.dedup();
+    times
+}
+
+/// Shifts the time range and all keyframes by `to - from`. Group children are
+/// timed from the group start, so they follow by themselves.
+fn delay(layer: &mut Layer, from: u64, to: u64) {
+    let shifted = |time: u64| time.saturating_add(to).saturating_sub(from);
+    fn keys<T>(property: &mut Property<T>, shifted: &impl Fn(u64) -> u64) {
+        for key in &mut property.keyframes {
+            key.time_ms = shifted(key.time_ms);
+        }
+    }
+    layer.start_ms = shifted(layer.start_ms);
+    layer.end_ms = shifted(layer.end_ms);
+    let t = &mut layer.transform;
+    for property in [&mut t.position, &mut t.anchor, &mut t.scale, &mut t.skew] {
+        keys(property, &shifted);
+    }
+    keys(&mut t.rotation, &shifted);
+    keys(&mut layer.opacity, &shifted);
+    for effect in &mut layer.effects {
+        for property in effect.params.values_mut() {
+            keys(property, &shifted);
+        }
+    }
+    match &mut layer.kind {
+        LayerKind::Shape { fill, .. } => keys(fill, &shifted),
+        LayerKind::Text { size, color, .. } => {
+            keys(size, &shifted);
+            keys(color, &shifted);
+        }
+        LayerKind::Video { volume, .. } | LayerKind::Audio { volume, .. } => {
+            keys(volume, &shifted);
+        }
+        LayerKind::Camera { zoom } => keys(zoom, &shifted),
+        LayerKind::Image { .. }
+        | LayerKind::Null
+        | LayerKind::Group { .. }
+        | LayerKind::Mask { .. } => {}
     }
 }
 
@@ -409,6 +551,51 @@ mod tests {
         editor.duplicate(LayerId(1)).unwrap();
         assert_eq!(editor.project().validate(), Ok(()));
         assert_eq!(editor.split(LayerId(1), 50), Err(EditError::GroupTiming));
+    }
+
+    #[test]
+    fn moving_takes_keyframes_and_masks_and_stays_on_the_timeline() {
+        let (mut editor, id) = editor_with_shape();
+        add_mask(&mut editor, id);
+        editor.trim_end(id, 2_000).unwrap();
+        let mut layer = editor.project().layers[0].clone();
+        layer
+            .transform
+            .rotation
+            .set_key(500, 90.0, crate::Easing::Linear);
+        editor
+            .apply(Command::ReplaceLayer(Box::new(layer)))
+            .unwrap();
+
+        editor.move_to(id, 1_000).unwrap();
+        let layers = &editor.project().layers;
+        assert_eq!((layers[0].start_ms, layers[0].end_ms), (1_000, 3_000));
+        assert_eq!(keyframe_times(&layers[0]), [1_500]);
+        assert_eq!(layers[1].start_ms, 1_000);
+
+        editor.move_to(id, 99_999).unwrap();
+        assert_eq!(editor.project().layers[0].end_ms, 5_000);
+        editor.move_to(id, 0).unwrap();
+        assert_eq!(keyframe_times(&editor.project().layers[0]), [500]);
+        assert_eq!(editor.project().validate(), Ok(()));
+    }
+
+    #[test]
+    fn locked_layers_refuse_edits_and_reorder_clamps() {
+        let (mut editor, id) = editor_with_shape();
+        let top = editor.add_shape(ShapePreset::Ellipse, 0).unwrap();
+        editor.reorder(id, true).unwrap();
+        editor.reorder(id, true).unwrap();
+        assert_eq!(editor.project().layers[1].id, id);
+        editor.reorder(top, false).unwrap();
+        assert_eq!(editor.project().layers[0].id, top);
+
+        editor.toggle_locked(id).unwrap();
+        assert_eq!(editor.remove(id), Err(EditError::Locked));
+        assert_eq!(editor.move_to(id, 100), Err(EditError::Locked));
+        assert_eq!(editor.split(id, 100), Err(EditError::Locked));
+        editor.toggle_locked(id).unwrap();
+        editor.remove(id).unwrap();
     }
 
     #[test]

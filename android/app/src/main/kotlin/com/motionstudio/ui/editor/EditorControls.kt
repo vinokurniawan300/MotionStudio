@@ -1,5 +1,6 @@
 package com.motionstudio.ui.editor
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Circle
@@ -10,6 +11,7 @@ import androidx.compose.material.icons.rounded.CropSquare
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Hexagon
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -135,6 +137,24 @@ internal fun LayerToolbar(editor: EditorViewModel, id: ULong) {
         }
         IconButton(onClick = { editor.edit { it.removeLayer(id); null } }) {
             Icon(Icons.Rounded.Delete, stringResource(R.string.action_delete))
+        }
+        var more by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { more = true }) {
+                Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_more))
+            }
+            DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                listOf(true to R.string.action_move_up, false to R.string.action_move_down)
+                    .forEach { (up, label) ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(label)) },
+                            onClick = {
+                                more = false
+                                editor.edit { it.reorderLayer(id, up); null }
+                            },
+                        )
+                    }
+            }
         }
     }
 }

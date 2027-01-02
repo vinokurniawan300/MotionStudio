@@ -6,34 +6,26 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -55,7 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.motionstudio.R
 import com.motionstudio.canvas.PreviewSurface
-import com.motionstudio.core.LayerRow
+import com.motionstudio.data.projectDate
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -130,13 +122,9 @@ fun EditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
             TopAppBar(
                 title = {
                     Text(
-                        stringResource(
-                            if (session === editor.project) {
-                                R.string.current_project
-                            } else {
-                                R.string.demo_scene
-                            },
-                        ),
+                        editor.projectId
+                            ?.let { stringResource(R.string.project_name, projectDate(it)) }
+                            ?: stringResource(R.string.demo_scene),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -193,12 +181,10 @@ fun EditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
                     )
                 }
                 Transport(editor, fps, durationMs)
-                LayerList(
+                Timeline(
+                    editor = editor,
                     layers = state.layers,
-                    fps = fps,
-                    selected = editor.selected,
-                    onSelect = { editor.selected = if (editor.selected == it) null else it },
-                    onToggleVisible = { id -> editor.edit { it.toggleLayerVisible(id); null } },
+                    durationMs = durationMs,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -221,14 +207,6 @@ private fun Transport(editor: EditorViewModel, fps: Int, durationMs: Long) {
         modifier = Modifier.padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Slider(
-            value = editor.timeMs.toFloat(),
-            onValueChange = {
-                editor.playing = false
-                editor.timeMs = it.toLong()
-            },
-            valueRange = 0f..(durationMs - 1).toFloat(),
-        )
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -258,57 +236,6 @@ private fun Transport(editor: EditorViewModel, fps: Int, durationMs: Long) {
                     editor.timeMs = stepFrame(editor.timeMs, 1, fps, durationMs)
                 },
             ) { Text("+1") }
-        }
-    }
-}
-
-@Composable
-private fun LayerList(
-    layers: List<LayerRow>,
-    fps: Int,
-    selected: ULong?,
-    onSelect: (ULong) -> Unit,
-    onToggleVisible: (ULong) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LazyColumn(
-        modifier = modifier.fillMaxWidth(),
-        // Room for the add button, which floats over the list.
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-    ) {
-        if (layers.isEmpty()) {
-            item {
-                Text(
-                    stringResource(R.string.no_layers),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
-        }
-        itemsIndexed(layers, key = { _, layer -> layer.id.toLong() }) { index, layer ->
-            SegmentedListItem(
-                selected = layer.id == selected,
-                onClick = { onSelect(layer.id) },
-                shapes = ListItemDefaults.segmentedShapes(index = index, count = layers.size),
-                leadingContent = {
-                    IconButton(onClick = { onToggleVisible(layer.id) }) {
-                        Icon(
-                            if (layer.visible) {
-                                Icons.Rounded.Visibility
-                            } else {
-                                Icons.Rounded.VisibilityOff
-                            },
-                            stringResource(R.string.action_toggle_visibility),
-                        )
-                    }
-                },
-                supportingContent = {
-                    val start = timecode(layer.startMs.toLong(), fps)
-                    val end = timecode(layer.endMs.toLong(), fps)
-                    Text("$start - $end")
-                },
-            ) { Text(layer.name) }
         }
     }
 }

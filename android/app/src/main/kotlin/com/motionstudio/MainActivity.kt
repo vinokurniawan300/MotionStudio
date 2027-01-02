@@ -5,8 +5,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
@@ -31,12 +33,13 @@ import com.motionstudio.ui.theme.ThemeMode
 
 private enum class Screen { Hub, Editor, Settings }
 
-private fun EditorState.card(engine: String) = ProjectCardState(
+private fun EditorState.card(engine: String, id: String = "") = ProjectCardState(
     width = settings.width.toInt(),
     height = settings.height.toInt(),
     fps = settings.fps.toInt(),
     backgroundArgb = settings.backgroundArgb?.toInt(),
     engineVersion = engine,
+    id = id,
 )
 
 private fun NewProject.session() = EditorSession(
@@ -86,22 +89,31 @@ class MainActivity : ComponentActivity() {
                 }
                 BackHandler(enabled = shown != Screen.Hub, onBack = toHub)
                 when (shown) {
-                    Screen.Hub -> HubScreen(
-                        demo = demo,
-                        current = remember(editor.project, editor.revision) {
-                            editor.project?.state()?.card(engine)
-                        },
-                        onOpenDemo = {
-                            editor.openDemo()
-                            screen = Screen.Editor
-                        },
-                        onResume = {
-                            editor.resume()
-                            screen = Screen.Editor
-                        },
-                        onNewProject = { creating = true },
-                        onSettings = { screen = Screen.Settings },
-                    )
+                    Screen.Hub -> {
+                        val importProject = rememberLauncherForActivityResult(
+                            ActivityResultContracts.OpenDocument(),
+                        ) { uri ->
+                            if (uri != null) editor.importFile(uri) { screen = Screen.Editor }
+                        }
+                        // Also picks up the edits saved since the hub was last shown.
+                        LaunchedEffect(Unit) { editor.refresh() }
+                        HubScreen(
+                            demo = demo,
+                            projects = editor.projects.map { it.state.card(engine, it.id) },
+                            message = editor.message,
+                            onMessageShown = { editor.message = null },
+                            onOpenDemo = {
+                                editor.openDemo()
+                                screen = Screen.Editor
+                            },
+                            onOpen = { editor.openSaved(it) { screen = Screen.Editor } },
+                            onDelete = editor::delete,
+                            // Some file providers do not label JSON as such.
+                            onImport = { importProject.launch(arrayOf("*/*")) },
+                            onNewProject = { creating = true },
+                            onSettings = { screen = Screen.Settings },
+                        )
+                    }
                     Screen.Editor -> EditorScreen(editor, onBack = toHub)
                     Screen.Settings -> SettingsScreen(
                         settings = settings,

@@ -60,3 +60,11 @@ mengunggah APK debug.
 - Logika edit ada di `motion-core` (`editor.rs`), sesi dibagikan lewat `EditorSession`.
 - Belum ada: timeline multi-track, graph editor, inspector, penyimpanan otomatis,
   buka file proyek, serta export video/GIF/PNG.
+
+## Tahap 5: proyek tersimpan dan timeline
+- Proyek disimpan otomatis setelah setiap edit (`filesDir/projects`, penulisan atomik),
+  tampil di hub, bisa dihapus dan diimpor dari JSON. Demo tidak disimpan.
+- Timeline multi-track dengan playhead di tengah: geser untuk scrub, pinch untuk zoom,
+  ketuk untuk memilih klip, geser ujung klip terpilih untuk trim dan tengahnya untuk
+  pindah. Kunci layer, urutan layer, dan penanda keyframe.
+- Riwayat undo tidak disimpan.
