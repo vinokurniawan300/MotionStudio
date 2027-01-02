@@ -36,3 +36,18 @@ codegen-units = 1
 # Unoptimized wgpu and naga are too slow for an interactive preview.
 [profile.dev.package."*"]
 opt-level = 2
+
+# The debug APK is what gets installed for testing, and per-pixel loops such as
+# video color conversion are dozens of times slower without optimization.
+# "*" above does not cover workspace members.
+[profile.dev.package.motion-core]
+opt-level = 3
+
+[profile.dev.package.motion-render]
+opt-level = 3
+
+[profile.dev.package.motion-export]
+opt-level = 3
+
+[profile.dev.package.motion-ffi]
+opt-level = 3

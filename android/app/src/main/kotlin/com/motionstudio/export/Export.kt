@@ -152,15 +152,19 @@ private fun fill(image: Image, yuv: ByteArray, width: Int, height: Int) {
         val planeHeight = if (index == 0) height else height / 2
         val buffer = plane.buffer
         val start = buffer.position()
-        for (row in 0 until planeHeight) {
-            val line = start + row * plane.rowStride
-            if (plane.pixelStride == 1) {
-                buffer.position(line)
+        val step = plane.pixelStride
+        // Interleaved planes share memory, so a row is read, changed and written
+        // back as a whole. That is far faster than one buffer call per byte.
+        val row = ByteArray((planeWidth - 1) * step + 1)
+        repeat(planeHeight) { line ->
+            buffer.position(start + line * plane.rowStride)
+            if (step == 1) {
                 buffer.put(yuv, offset, planeWidth)
             } else {
-                for (column in 0 until planeWidth) {
-                    buffer.put(line + column * plane.pixelStride, yuv[offset + column])
-                }
+                buffer.get(row)
+                for (column in 0 until planeWidth) row[column * step] = yuv[offset + column]
+                buffer.position(start + line * plane.rowStride)
+                buffer.put(row)
             }
             offset += planeWidth
         }
