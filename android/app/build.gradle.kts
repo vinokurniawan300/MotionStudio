@@ -139,6 +139,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.icons.extended)
     implementation(libs.activity.compose)
+    implementation(libs.activity.ktx)
     // UniFFI's Kotlin bindings load the native library through JNA.
     implementation(variantOf(libs.jna) { artifactType("aar") })
     debugImplementation(libs.compose.ui.tooling)

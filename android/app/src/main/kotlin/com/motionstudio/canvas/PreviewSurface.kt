@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.motionstudio.core.EditorSession
 import com.motionstudio.core.PreviewRenderer
 import java.util.concurrent.CountDownLatch
 
@@ -25,10 +26,11 @@ private class PreviewHost(private val onError: (String) -> Unit) : SurfaceHolder
     private var renderer: PreviewRenderer? = null
 
     @Volatile
-    private var timeMs = 0L
+    private var frame: Pair<EditorSession, Long>? = null
 
     private val draw = Runnable {
-        guard { renderer?.render(timeMs.toULong()) }
+        val (session, timeMs) = frame ?: return@Runnable
+        guard { renderer?.render(session, timeMs.toULong()) }
     }
 
     private fun guard(block: () -> Unit) {
@@ -38,8 +40,8 @@ private class PreviewHost(private val onError: (String) -> Unit) : SurfaceHolder
         }
     }
 
-    fun show(time: Long) {
-        timeMs = time
+    fun show(session: EditorSession, timeMs: Long) {
+        frame = session to timeMs
         handler.removeCallbacks(draw)
         handler.post(draw)
     }
@@ -52,7 +54,7 @@ private class PreviewHost(private val onError: (String) -> Unit) : SurfaceHolder
             guard {
                 val current = renderer
                 if (current == null) {
-                    renderer = PreviewRenderer.demo(
+                    renderer = PreviewRenderer(
                         NativeWindow.acquire(surface).toULong(),
                         width.toUInt(),
                         height.toUInt(),
@@ -86,15 +88,24 @@ private class PreviewHost(private val onError: (String) -> Unit) : SurfaceHolder
     }
 }
 
-/** GPU preview of the demo scene at [timeMs]. Colors come only from the project. */
+/**
+ * GPU preview of [session] at [timeMs]. Change [revision] after an edit to redraw.
+ * Colors come only from the project.
+ */
 @Composable
-fun PreviewSurface(timeMs: Long, onError: (String) -> Unit, modifier: Modifier = Modifier) {
+fun PreviewSurface(
+    session: EditorSession,
+    timeMs: Long,
+    revision: Int,
+    onError: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val currentOnError by rememberUpdatedState(onError)
     val host = remember { PreviewHost { currentOnError(it) } }
     DisposableEffect(host) {
         onDispose { host.release() }
     }
-    LaunchedEffect(host, timeMs) { host.show(timeMs) }
+    LaunchedEffect(host, session, timeMs, revision) { host.show(session, timeMs) }
     AndroidView(
         factory = { context -> SurfaceView(context).apply { holder.addCallback(host) } },
         modifier = modifier,

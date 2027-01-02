@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,10 +63,17 @@ private enum class HubTab(@param:StringRes val label: Int, val icon: ImageVector
 
 private val Filters = listOf(R.string.filter_all, R.string.filter_drafts, R.string.filter_templates)
 
-/** Stage 1 shell: navigation and filters hold selection only; actions come later. */
+/** Navigation tabs and filters hold selection only until projects are stored. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HubScreen(project: ProjectCardState, onOpenProject: () -> Unit) {
+fun HubScreen(
+    demo: ProjectCardState,
+    current: ProjectCardState?,
+    onOpenDemo: () -> Unit,
+    onResume: () -> Unit,
+    onNewProject: () -> Unit,
+    onSettings: () -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(HubTab.Projects) }
     var filter by rememberSaveable { mutableIntStateOf(R.string.filter_all) }
 
@@ -77,7 +85,7 @@ fun HubScreen(project: ProjectCardState, onOpenProject: () -> Unit) {
                     IconButton(onClick = {}, enabled = false) {
                         Icon(Icons.Outlined.Search, stringResource(R.string.action_search))
                     }
-                    IconButton(onClick = {}, enabled = false) {
+                    IconButton(onClick = onSettings) {
                         Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings))
                     }
                 },
@@ -96,7 +104,7 @@ fun HubScreen(project: ProjectCardState, onOpenProject: () -> Unit) {
             }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = {}) {
+            FloatingActionButton(onClick = onNewProject) {
                 Icon(Icons.Rounded.Add, stringResource(R.string.action_new_project))
             }
         },
@@ -129,9 +137,16 @@ fun HubScreen(project: ProjectCardState, onOpenProject: () -> Unit) {
                     )
                 }
             }
-            ProjectCard(project, onOpenProject, Modifier.fillMaxWidth(fraction = 0.5f))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ProjectCard(demo, R.string.demo_scene, onOpenDemo, Modifier.weight(1f))
+                if (current != null) {
+                    ProjectCard(current, R.string.current_project, onResume, Modifier.weight(1f))
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
             Text(
-                stringResource(R.string.engine_version, project.engineVersion),
+                stringResource(R.string.engine_version, demo.engineVersion),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -142,6 +157,7 @@ fun HubScreen(project: ProjectCardState, onOpenProject: () -> Unit) {
 @Composable
 private fun ProjectCard(
     project: ProjectCardState,
+    @StringRes title: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -153,7 +169,7 @@ private fun ProjectCard(
                 .aspectRatio(project.width.toFloat() / project.height),
         )
         Column(Modifier.padding(12.dp)) {
-            Text(stringResource(R.string.demo_scene), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
             Text(
                 stringResource(R.string.project_format, minOf(project.width, project.height), project.fps),
                 style = MaterialTheme.typography.bodySmall,

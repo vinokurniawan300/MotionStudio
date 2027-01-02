@@ -3,11 +3,11 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use motion_core::{Project, evaluate_scene};
+use motion_core::evaluate_scene;
 use motion_render::gpu::{RenderError, Renderer};
 use motion_render::plan::plan;
 
-use crate::MotionError;
+use crate::{EditorSession, MotionError};
 
 /// Releases the native window; must outlive the surface built on it.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -20,7 +20,6 @@ struct State {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     renderer: Renderer,
-    project: Project,
     _window: WindowGuard,
 }
 
@@ -32,7 +31,7 @@ impl State {
         self.surface.configure(self.renderer.device(), &self.config);
     }
 
-    fn draw(&mut self, time_ms: u64) -> Result<(), RenderError> {
+    fn draw(&mut self, editor: &EditorSession, time_ms: u64) -> Result<(), RenderError> {
         use wgpu::CurrentSurfaceTexture as Current;
         let frame = match self.surface.get_current_texture() {
             Current::Success(frame) | Current::Suboptimal(frame) => frame,
@@ -46,12 +45,16 @@ impl State {
             Current::Validation => return Err(RenderError::Surface("validation failed".into())),
         };
         let size = [self.config.width, self.config.height];
-        let settings = self.project.settings;
-        let plan = plan(
-            &evaluate_scene(&self.project, time_ms),
-            [settings.width, settings.height],
-            size[0],
-        );
+        // The session is locked only while the frame is evaluated.
+        let plan = {
+            let editor = editor.lock();
+            let settings = editor.project().settings;
+            plan(
+                &evaluate_scene(editor.project(), time_ms),
+                [settings.width, settings.height],
+                size[0],
+            )
+        };
         let view = frame.texture.create_view(&Default::default());
         self.renderer.render(&plan, &view, self.config.format, size);
         self.renderer.present(frame);
@@ -96,7 +99,6 @@ impl PreviewRenderer {
             surface,
             config,
             renderer,
-            project: motion_render::demo::project(),
             _window: window,
         };
         state.configure(width, height);
@@ -115,7 +117,7 @@ impl PreviewRenderer {
     /// Takes ownership of an `ANativeWindow` reference from
     /// `NativeWindow.acquire`, also when it fails.
     #[uniffi::constructor]
-    pub fn demo(window: u64, width: u32, height: u32) -> Result<Arc<Self>, MotionError> {
+    pub fn new(window: u64, width: u32, height: u32) -> Result<Arc<Self>, MotionError> {
         #[cfg(target_os = "android")]
         {
             Ok(crate::android::open(window, [width, height])?)
@@ -131,7 +133,7 @@ impl PreviewRenderer {
         self.lock().configure(width, height);
     }
 
-    pub fn render(&self, time_ms: u64) -> Result<(), MotionError> {
-        Ok(self.lock().draw(time_ms)?)
+    pub fn render(&self, editor: Arc<EditorSession>, time_ms: u64) -> Result<(), MotionError> {
+        Ok(self.lock().draw(&editor, time_ms)?)
     }
 }

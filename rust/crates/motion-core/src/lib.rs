@@ -7,6 +7,7 @@
 mod animation;
 mod color;
 mod easing;
+mod editor;
 mod effect;
 mod geometry;
 mod history;
@@ -19,6 +20,7 @@ mod scene;
 pub use animation::{Interpolate, Keyframe, Property, Vec2};
 pub use color::Rgba;
 pub use easing::Easing;
+pub use editor::{EditError, Editor, ShapePreset};
 pub use effect::{Effect, EffectKind};
 pub use geometry::Affine;
 pub use history::{Command, CommandError, History};

@@ -8,7 +8,7 @@ internal object NativeWindow {
         System.loadLibrary("motion_ffi")
     }
 
-    /** Returns an owned `ANativeWindow*`, to be handed to `PreviewRenderer.demo`. */
+    /** Returns an owned `ANativeWindow*`, to be handed to the `PreviewRenderer` constructor. */
     @JvmStatic
     external fun acquire(surface: Surface): Long
 }

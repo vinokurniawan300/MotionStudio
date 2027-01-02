@@ -3,11 +3,13 @@
 #[cfg(target_os = "android")]
 mod android;
 mod preview;
+mod session;
 
-use motion_core::{Background, ProjectError, ProjectSettings};
+use motion_core::{Background, EditError, JsonError, ProjectError, ProjectSettings};
 use motion_render::gpu::RenderError;
 
 pub use preview::PreviewRenderer;
+pub use session::{EditorSession, EditorState, LayerRow, ShapeChoice};
 
 uniffi::setup_scaffolding!();
 
@@ -28,6 +30,10 @@ pub enum MotionError {
     Project(#[from] ProjectError),
     #[error(transparent)]
     Render(#[from] RenderError),
+    #[error(transparent)]
+    Edit(#[from] EditError),
+    #[error(transparent)]
+    File(#[from] JsonError),
 }
 
 impl From<ProjectSettings> for ProjectSnapshot {
@@ -55,12 +61,6 @@ pub fn default_project() -> Result<ProjectSnapshot, MotionError> {
     let settings = ProjectSettings::default();
     settings.validate()?;
     Ok(settings.into())
-}
-
-/// The built-in scene shown until projects can be created.
-#[uniffi::export]
-pub fn demo_project() -> ProjectSnapshot {
-    motion_render::demo::project().settings.into()
 }
 
 #[cfg(test)]

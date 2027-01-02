@@ -51,3 +51,12 @@ mengunggah APK debug.
   Efek lain, serta layer teks/gambar/video, belum digambar.
 - Pencampuran warna di ruang sRGB. Warna kanvas hanya berasal dari proyek.
 - Tes GPU (`tests/gpu.rs`) dijalankan CI dengan Vulkan software.
+
+## Tahap 4: UI Material 3 Expressive
+- Settings: tema System/Light/Dark, Dynamic Color, gerak expressive.
+- Sheet New Project: rasio, resolusi, FPS, durasi, background.
+- Editor: preview, transport, daftar layer, menu tambah bentuk, floating toolbar
+  (split, trim, duplikat, hapus), undo/redo, simpan proyek sebagai JSON.
+- Logika edit ada di `motion-core` (`editor.rs`), sesi dibagikan lewat `EditorSession`.
+- Belum ada: timeline multi-track, graph editor, inspector, penyimpanan otomatis,
+  buka file proyek, serta export video/GIF/PNG.
