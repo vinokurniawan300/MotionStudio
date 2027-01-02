@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.motionstudio.R
 import com.motionstudio.canvas.PreviewSurface
+import com.motionstudio.export.ExportFormat
 import com.motionstudio.data.projectDate
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +83,7 @@ fun EditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var addMenuOpen by remember { mutableStateOf(false) }
+    var exportFormat by rememberSaveable { mutableStateOf<ExportFormat?>(null) }
     var previewError by remember(session) { mutableStateOf<String?>(null) }
     val saved = stringResource(R.string.export_done)
 
@@ -121,6 +124,8 @@ fun EditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
     }
     val inspected = detail.takeIf { editor.inspecting }
 
+    ExportHost(editor, exportFormat, onFormat = { exportFormat = it })
+
     BackHandler(enabled = addMenuOpen) { addMenuOpen = false }
     BackHandler(enabled = inspected != null) { editor.inspecting = false }
 
@@ -148,7 +153,10 @@ fun EditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
                     IconButton(onClick = { editor.edit { it.redo(); null } }, enabled = state.canRedo) {
                         Icon(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.action_redo))
                     }
-                    ExportButton(onSaveProject = { saveProject.launch("motionstudio-project.json") })
+                    ExportButton(
+                        onExport = { exportFormat = it },
+                        onSaveProject = { saveProject.launch("motionstudio-project.json") },
+                    )
                 },
             )
         },

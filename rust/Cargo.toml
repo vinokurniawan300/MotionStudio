@@ -16,6 +16,7 @@ publish = false
 [workspace.dependencies]
 motion-core = { path = "crates/motion-core" }
 motion-render = { path = "crates/motion-render" }
+motion-export = { path = "crates/motion-export" }
 uniffi = "0.32"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }

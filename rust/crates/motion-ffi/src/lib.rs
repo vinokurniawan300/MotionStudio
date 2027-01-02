@@ -2,12 +2,14 @@
 
 #[cfg(target_os = "android")]
 mod android;
+mod export;
 mod preview;
 mod session;
 
 use motion_core::{Background, EditError, JsonError, ProjectError, ProjectSettings};
 use motion_render::gpu::RenderError;
 
+pub use export::Exporter;
 pub use preview::PreviewRenderer;
 pub use session::{
     Blend, Curve, EditorSession, EditorState, EffectChoice, EffectRow, Field, FieldRow,

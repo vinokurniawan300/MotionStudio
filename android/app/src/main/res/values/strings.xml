@@ -24,9 +24,6 @@
     <string name="action_export">Export</string>
     <string name="action_export_formats">Export formats</string>
     <string name="export_project">Project file (JSON)</string>
-    <string name="export_mp4">MP4 video (coming later)</string>
-    <string name="export_gif">GIF (coming later)</string>
-    <string name="export_png">PNG sequence (coming later)</string>
     <string name="export_done">Project saved</string>
     <string name="action_add_layer">Add layer</string>
     <string name="shape_rectangle">Rectangle</string>
@@ -102,4 +99,14 @@
     <string name="curve_spring">Spring</string>
     <string name="spring_stiffness">Stiffness</string>
     <string name="spring_damping">Damping</string>
+    <string name="format_mp4">MP4 video</string>
+    <string name="format_gif">GIF</string>
+    <string name="format_png">PNG sequence</string>
+    <string name="export_hint_mp4">H.264 at the project frame rate. Transparent areas become black.</string>
+    <string name="export_hint_gif">Up to 25 fps and 255 colors per frame.</string>
+    <string name="export_hint_png">One PNG per frame in a ZIP file, with transparency.</string>
+    <string name="export_running">Exporting</string>
+    <string name="export_finished">Export finished</string>
+    <string name="export_cancelled">Export cancelled</string>
+    <string name="export_failed">Export failed: %1$s</string>
 </resources>

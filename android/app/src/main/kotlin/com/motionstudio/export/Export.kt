@@ -1,0 +1,168 @@
+package com.motionstudio.export
+
+import android.graphics.Bitmap
+import android.media.Image
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import androidx.annotation.StringRes
+import com.motionstudio.R
+import com.motionstudio.core.Exporter
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.Locale
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** [fpsLimit] of 0 keeps the project's frame rate. */
+enum class ExportFormat(
+    val mime: String,
+    val fileName: String,
+    val fpsLimit: Int,
+    @param:StringRes val label: Int,
+) {
+    MP4("video/mp4", "motionstudio.mp4", 0, R.string.format_mp4),
+
+    // Many viewers slow down GIFs that run faster than this.
+    GIF("image/gif", "motionstudio.gif", 25, R.string.format_gif),
+    PNG("application/zip", "motionstudio-frames.zip", 0, R.string.format_png),
+}
+
+class ExportCancelled : Exception()
+
+private const val TIMEOUT_US = 10_000L
+
+/**
+ * Writes the whole export into [target]. Call from a worker thread; [step]
+ * receives the progress and throws [ExportCancelled] to stop.
+ */
+fun export(exporter: Exporter, format: ExportFormat, target: File, step: (Float) -> Unit) {
+    val frames = exporter.frames().toInt()
+    val report = { frame: Int -> step(frame.toFloat() / frames) }
+    when (format) {
+        ExportFormat.MP4 -> video(exporter, target, report)
+        ExportFormat.GIF -> {
+            repeat(frames) {
+                report(it)
+                exporter.addGifFrame(it.toUInt())
+            }
+            target.writeBytes(exporter.finishGif())
+        }
+        ExportFormat.PNG -> images(exporter, target, report)
+    }
+}
+
+private fun images(exporter: Exporter, target: File, report: (Int) -> Unit) {
+    val bitmap = Bitmap.createBitmap(
+        exporter.width().toInt(),
+        exporter.height().toInt(),
+        Bitmap.Config.ARGB_8888,
+    )
+    ZipOutputStream(target.outputStream().buffered()).use { zip ->
+        // PNG data is already compressed.
+        zip.setLevel(Deflater.NO_COMPRESSION)
+        repeat(exporter.frames().toInt()) {
+            report(it)
+            bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(exporter.renderRgba(it.toUInt())))
+            zip.putNextEntry(ZipEntry(String.format(Locale.ROOT, "frame_%05d.png", it)))
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip))
+            zip.closeEntry()
+        }
+    }
+    bitmap.recycle()
+}
+
+/** H.264 in MP4 through the device's encoder. */
+private fun video(exporter: Exporter, target: File, report: (Int) -> Unit) {
+    val width = exporter.width().toInt()
+    val height = exporter.height().toInt()
+    val fps = exporter.fps().toInt()
+    val frames = exporter.frames().toInt()
+    val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+        setInteger(
+            MediaFormat.KEY_COLOR_FORMAT,
+            MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible,
+        )
+        val bitRate = (width.toLong() * height * fps * 15 / 100).coerceIn(2_000_000L, 40_000_000L)
+        setInteger(MediaFormat.KEY_BIT_RATE, bitRate.toInt())
+        setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+        setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+        // Matches the conversion done by the engine.
+        setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)
+        setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+        setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+    }
+    val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+    var muxer: MediaMuxer? = null
+    try {
+        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        codec.start()
+        val output = MediaMuxer(target.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        muxer = output
+        val info = MediaCodec.BufferInfo()
+        var track = -1
+        var next = 0
+        var inputDone = false
+        while (true) {
+            // Also while draining, so that a slow encoder can be cancelled.
+            report(next)
+            if (!inputDone) {
+                val index = codec.dequeueInputBuffer(TIMEOUT_US)
+                if (index >= 0) {
+                    val time = next * 1_000_000L / fps
+                    if (next < frames) {
+                        val image = checkNotNull(codec.getInputImage(index))
+                        fill(image, exporter.renderI420(next.toUInt()), width, height)
+                        codec.queueInputBuffer(index, 0, width * height * 3 / 2, time, 0)
+                        next++
+                    } else {
+                        codec.queueInputBuffer(index, 0, 0, time, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    }
+                }
+            }
+            val index = codec.dequeueOutputBuffer(info, TIMEOUT_US)
+            if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                track = output.addTrack(codec.outputFormat)
+                output.start()
+            } else if (index >= 0) {
+                val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
+                if (!config && info.size > 0) {
+                    output.writeSampleData(track, checkNotNull(codec.getOutputBuffer(index)), info)
+                }
+                codec.releaseOutputBuffer(index, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+            }
+        }
+        output.stop()
+    } finally {
+        codec.release()
+        // Releasing an unfinished muxer can throw, which would hide the real error.
+        runCatching { muxer?.release() }
+    }
+}
+
+/** Copies planar [yuv] into the encoder's image, whatever its strides are. */
+private fun fill(image: Image, yuv: ByteArray, width: Int, height: Int) {
+    var offset = 0
+    image.planes.forEachIndexed { index, plane ->
+        val planeWidth = if (index == 0) width else width / 2
+        val planeHeight = if (index == 0) height else height / 2
+        val buffer = plane.buffer
+        val start = buffer.position()
+        for (row in 0 until planeHeight) {
+            val line = start + row * plane.rowStride
+            if (plane.pixelStride == 1) {
+                buffer.position(line)
+                buffer.put(yuv, offset, planeWidth)
+            } else {
+                for (column in 0 until planeWidth) {
+                    buffer.put(line + column * plane.pixelStride, yuv[offset + column])
+                }
+            }
+            offset += planeWidth
+        }
+    }
+}

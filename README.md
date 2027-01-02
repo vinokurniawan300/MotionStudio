@@ -81,4 +81,11 @@ mengunggah APK debug.
 - Kurva yang diedit adalah segmen antar keyframe tempat playhead berada.
 - Geser dua handle Bezier, atau pilih preset (Linear, Step, Ease, Overshoot, Spring).
 - Spring punya slider stiffness dan damping; kurva bisa disalin dan ditempel.
-- Belum ada: export dan zoom tampilan preview.
+- Belum ada saat itu: export dan zoom tampilan preview.
+
+## Tahap 8: export
+- MP4 (H.264 lewat MediaCodec), GIF (encoder di motion-export), dan PNG sequence (ZIP).
+- Resolusi 480p, 720p, atau 1080p menurut sisi terpendek; ada progres dan tombol batal.
+- GIF dibatasi 25 fps. MP4 tidak punya alpha, jadi area transparan menjadi hitam.
+- Export berjalan selama aplikasi hidup; belum memakai foreground service.
+- Belum ada: audio dan zoom tampilan preview.

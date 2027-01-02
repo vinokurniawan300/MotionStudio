@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -11,13 +12,20 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import com.motionstudio.R
 import com.motionstudio.core.Curve
 import com.motionstudio.core.EditorSession
 import com.motionstudio.core.EditorState
+import com.motionstudio.core.Exporter
 import com.motionstudio.data.ProjectStore
+import com.motionstudio.export.ExportCancelled
+import com.motionstudio.export.ExportFormat
+import com.motionstudio.export.export
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 private const val MAX_IMPORT_BYTES = 10 * 1024 * 1024
 
@@ -200,7 +208,57 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         save()
     }
 
+    /** 0..1 while an export runs, otherwise `null`. */
+    var exportProgress by mutableStateOf<Float?>(null)
+        private set
+    private val exportCancelled = AtomicBoolean(false)
+
+    fun cancelExport() = exportCancelled.set(true)
+
+    /** Renders the project as it is now into the document at [uri]. */
+    fun startExport(uri: Uri, format: ExportFormat, shortSide: Int) {
+        val current = session ?: return
+        if (exportProgress != null) return
+        val app = getApplication<Application>()
+        exportCancelled.set(false)
+        exportProgress = 0f
+        playing = false
+        thread(name = "export") {
+            // Encoders need a seekable file, which a document may not be.
+            val temporary = File(app.cacheDir, "export.tmp")
+            val result = runCatching {
+                Exporter(current, shortSide.toUInt(), format.fpsLimit.toUInt()).use { exporter ->
+                    export(exporter, format, temporary) { progress ->
+                        if (exportCancelled.get()) throw ExportCancelled()
+                        main.post { if (exportProgress != null) exportProgress = progress }
+                    }
+                }
+                val output = checkNotNull(app.contentResolver.openOutputStream(uri, "wt"))
+                output.use { out -> temporary.inputStream().use { it.copyTo(out) } }
+            }
+            temporary.delete()
+            // Do not leave an empty or partial file behind.
+            if (result.isFailure) {
+                runCatching { DocumentsContract.deleteDocument(app.contentResolver, uri) }
+            }
+            main.post {
+                exportProgress = null
+                message = result.fold(
+                    onSuccess = { app.getString(R.string.export_finished) },
+                    onFailure = {
+                        if (it is ExportCancelled) {
+                            app.getString(R.string.export_cancelled)
+                        } else {
+                            app.getString(R.string.export_failed, it.message ?: it.javaClass.simpleName)
+                        }
+                    },
+                )
+            }
+        }
+    }
+
     override fun onCleared() {
+        cancelExport()
         session?.close()
         // Writes already queued still finish.
         io.shutdown()

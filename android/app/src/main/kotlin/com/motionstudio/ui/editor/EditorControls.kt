@@ -40,14 +40,15 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
 import com.motionstudio.R
 import com.motionstudio.core.ShapeChoice
+import com.motionstudio.export.ExportFormat
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ExportButton(onSaveProject: () -> Unit) {
+internal fun ExportButton(onExport: (ExportFormat) -> Unit, onSaveProject: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     SplitButtonLayout(
         leadingButton = {
-            SplitButtonDefaults.LeadingButton(onClick = onSaveProject) {
+            SplitButtonDefaults.LeadingButton(onClick = { onExport(ExportFormat.MP4) }) {
                 Text(stringResource(R.string.action_export))
             }
         },
@@ -66,12 +67,13 @@ internal fun ExportButton(onSaveProject: () -> Unit) {
                         onSaveProject()
                     },
                 )
-                // Video and image export arrive with the export stage.
-                listOf(R.string.export_mp4, R.string.export_gif, R.string.export_png).forEach {
+                ExportFormat.entries.forEach { format ->
                     DropdownMenuItem(
-                        text = { Text(stringResource(it)) },
-                        onClick = {},
-                        enabled = false,
+                        text = { Text(stringResource(format.label)) },
+                        onClick = {
+                            open = false
+                            onExport(format)
+                        },
                     )
                 }
             }
